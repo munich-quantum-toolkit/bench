@@ -10,7 +10,7 @@
 # /// script
 # dependencies = [
 #   "nox>=2026.10.20",
-#   "mqt-nox @ git+https://github.com/munich-quantum-toolkit/nox.git@d5bcbc5fcc695856af8d7ef2634414b5b65d03bc",
+#   "mqt-nox @ git+https://github.com/munich-quantum-toolkit/nox.git@b24cf5a310a95e8d93a10d1356f359b4f7aacdc8",
 # ]
 # ///
 
@@ -18,8 +18,8 @@
 
 from __future__ import annotations
 
+import mqt.nox
 import nox
-from mqt.nox import common, python
 
 nox.needs_version = ">=2026.10.20"
 nox.options.default_venv_backend = "uv"
@@ -31,25 +31,25 @@ PYTHON_VERSIONS = nox.project.python_versions(PYPROJECT)
 @nox.session(reuse_venv=True, default=True)
 def lint(session: nox.Session) -> None:
     """Run the linter."""
-    common.lint(session)
+    mqt.nox.lint(session)
 
 
 @nox.session(python=PYTHON_VERSIONS, reuse_venv=True, default=True)
 def tests(session: nox.Session) -> None:
     """Run the test suite."""
-    python.tests(session)
+    mqt.nox.tests(session)
 
 
-@nox.session(python=PYTHON_VERSIONS, reuse_venv=True, venv_backend="uv", default=True)
+@nox.session(python=PYTHON_VERSIONS, reuse_venv=True, default=True)
 def minimums(session: nox.Session) -> None:
     """Test the minimum versions of dependencies."""
-    python.minimums(session)
+    mqt.nox.minimums(session)
 
 
-@nox.session(python=PYTHON_VERSIONS, reuse_venv=True, venv_backend="uv")
+@nox.session(python=PYTHON_VERSIONS, reuse_venv=True)
 def qiskit(session: nox.Session) -> None:
     """Test against Qiskit's main branch."""
-    python.qiskit(
+    mqt.nox.qiskit(
         session,
         pytest_args=["-Wdefault:Qiskit:mqt.core.UntestedVersionWarning"],
     )
@@ -61,7 +61,7 @@ def docs(session: nox.Session) -> None:
 
     Use "--non-interactive" to avoid serving. Pass "-b linkcheck" to check links.
     """
-    python.docs(session)
+    mqt.nox.docs(session)
 
 
 if __name__ == "__main__":
