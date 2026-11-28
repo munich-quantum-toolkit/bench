@@ -14,6 +14,8 @@ that minor releases may include breaking changes.
 
 ### Changed
 
+- ⬆️ Update [munich-quantum-toolkit/workflows] to `v3.0.0` ([#1179])
+  ([**@denialhaag**])
 - ⬆️ Require Python 3.11.5 or newer ([#1164]) ([**@simon1hofmann**])
 
 ### Fixed
@@ -303,6 +305,7 @@ _📚 Refer to the [GitHub Release Notes] for previous changelogs._
 
 <!-- PR links -->
 
+[#1179]: https://github.com/munich-quantum-toolkit/bench/pull/1179
 [#1173]: https://github.com/munich-quantum-toolkit/bench/pull/1173
 [#1168]: https://github.com/munich-quantum-toolkit/bench/pull/1168
 [#1164]: https://github.com/munich-quantum-toolkit/bench/pull/1164
@@ -436,3 +439,4 @@ _📚 Refer to the [GitHub Release Notes] for previous changelogs._
 [Common Changelog]: https://common-changelog.org
 [Semantic Versioning]: https://semver.org/spec/v2.0.0.html
 [GitHub Release Notes]: https://github.com/munich-quantum-toolkit/bench/releases
+[munich-quantum-toolkit/workflows]: https://github.com/munich-quantum-toolkit/workflows
