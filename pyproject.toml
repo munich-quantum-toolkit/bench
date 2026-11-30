@@ -77,7 +77,7 @@ mqt-bench = "mqt.bench.cli:main"
 [dependency-groups]
 dev = [
   { include-group = "test" },
-  "nox>=2025.11.12",
+  "mqt-nox~=1.0.2",
   "prek>=0.2.27",
 ]
 test = [
