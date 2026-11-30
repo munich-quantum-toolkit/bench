@@ -201,6 +201,8 @@ git-only = [
   "docs/*",
   "tests/*",
   ".dockerignore",
+  ".git_archival.txt",
+  ".gitattributes",
   ".gitignore",
   ".license-tools-config.json",
   ".readthedocs.yaml",
