@@ -1614,7 +1614,7 @@ requires-dist = [
 
 [package.metadata.requires-dev]
 dev = [
-    { name = "mqt-nox", git = "https://github.com/munich-quantum-toolkit/nox.git?rev=b24cf5a310a95e8d93a10d1356f359b4f7aacdc8" },
+    { name = "mqt-nox", specifier = "~=1.0.0" },
     { name = "prek", specifier = ">=0.2.27" },
     { name = "pytest", specifier = ">=9.0.1" },
     { name = "pytest-console-scripts", specifier = ">=1.4.1" },
@@ -1666,10 +1666,14 @@ wheels = [
 
 [[package]]
 name = "mqt-nox"
-version = "0.1.0"
-source = { git = "https://github.com/munich-quantum-toolkit/nox.git?rev=b24cf5a310a95e8d93a10d1356f359b4f7aacdc8#b24cf5a310a95e8d93a10d1356f359b4f7aacdc8" }
+version = "1.0.0"
+source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "nox" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/9f/d5/4d0cd7ea9043a28e20fecdf77c05e7924116c7c5406b9433271052097f66/mqt_nox-1.0.0.tar.gz", hash = "sha256:481671957b3682ad64cea631902e800b5f08ab6a9def4b51bc97ca62e158b335", size = 14542, upload-time = "2026-11-30T10:16:37.548Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/60/1b/1b60104678c5514864daedfbf76d666983c0783a4f3081765191a7760ac2/mqt_nox-1.0.0-py3-none-any.whl", hash = "sha256:52ac88f43bfe08c67ef6ca1c241009854d39167f4d2891d5b193e4867ff9c3b9", size = 10867, upload-time = "2026-11-30T10:16:36.584Z" },
 ]
 
 [[package]]
