@@ -303,8 +303,6 @@ _📚 Refer to the [GitHub Release Notes] for previous changelogs._
 [2.0.0]: https://github.com/munich-quantum-toolkit/bench/releases/tag/v2.0.0
 [1.1.9]: https://github.com/munich-quantum-toolkit/bench/releases/tag/v1.1.9
 
-<!-- PR links -->
-
 <!-- PR links (sorted by PR number in descending order) -->
 
 [#1179]: https://github.com/munich-quantum-toolkit/bench/pull/1179
