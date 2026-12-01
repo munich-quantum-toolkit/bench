@@ -78,7 +78,7 @@ mqt-bench = "mqt.bench.cli:main"
 dev = [
   { include-group = "test" },
   "mqt-nox~=1.0.2",
-  "prek>=0.6.0",
+  "prek>=0.6",
 ]
 test = [
   "pytest>=9.0.1",
