@@ -33,19 +33,18 @@ part of the
 
 - Generate algorithms such as GHZ, QAOA, QFT, Grover, and Shor at the
   algorithmic, target-independent, native-gate, or mapped level.
-  [Benchmark catalogue](https://mqt.readthedocs.io/projects/bench/en/stable/benchmark_selection.html)
+  [Benchmark catalogue](https://mqt.readthedocs.io/projects/bench/stable/benchmark_selection.html)
   ·
-  [Abstraction levels](https://mqt.readthedocs.io/projects/bench/en/stable/abstraction_levels.html)
+  [Abstraction levels](https://mqt.readthedocs.io/projects/bench/stable/abstraction_levels.html)
 - Compile to a native gate set or map the circuit to a device model with
   restricted connectivity.
-  [Supported targets](https://mqt.readthedocs.io/projects/bench/en/stable/parameter.html)
+  [Supported targets](https://mqt.readthedocs.io/projects/bench/stable/parameter.html)
 - Keep parameters symbolic, bind them to random angles, or generate a mirror
   circuit with a known ideal measurement result.
-  [Quickstart](https://mqt.readthedocs.io/projects/bench/en/stable/quickstart.html)
+  [Quickstart](https://mqt.readthedocs.io/projects/bench/stable/quickstart.html)
 - Export circuits as OpenQASM 2, OpenQASM 3, or QPY.
-  [Output formats](https://mqt.readthedocs.io/projects/bench/en/stable/quickstart.html#output-formats)
-  ·
-  [Usage guide](https://mqt.readthedocs.io/projects/bench/en/stable/usage.html)
+  [Output formats](https://mqt.readthedocs.io/projects/bench/stable/quickstart.html#output-formats)
+  · [Usage guide](https://mqt.readthedocs.io/projects/bench/stable/usage.html)
 - MQT Bench circuits are also available as a
   [PennyLane dataset](https://pennylane.ai/datasets/single-dataset/mqt-bench).
 
@@ -91,7 +90,7 @@ To support this endeavor, please consider:
   requests
 - Citing the MQT in your publications (see [Cite This](#cite-this))
 - Citing our research in your publications (see
-  [References](https://mqt.readthedocs.io/projects/bench/en/stable/references.html))
+  [References](https://mqt.readthedocs.io/projects/bench/stable/references.html))
 - Using the MQT in research and teaching, and sharing feedback and use cases
 - Sponsoring us on GitHub: <https://github.com/sponsors/munich-quantum-toolkit>
 
@@ -158,7 +157,7 @@ Bench paper:
 
 If you use the [web interface](https://mqt-bench.app/) to generate and download
 circuits, please also cite our
-[2026 QCE paper](https://mqt.readthedocs.io/projects/bench/en/latest/references.html#programmable-benchmark-generation)
+[2026 QCE paper](https://mqt.readthedocs.io/projects/bench/latest/references.html#programmable-benchmark-generation)
 on use cases for software evaluation, hardware design, and AI training.
 
 ### The Munich Quantum Toolkit (the project)

@@ -79,7 +79,7 @@ Width and option-range checks now raise `ValueError` before construction. In
 particular, `bv`, `dj`, `grover`, and `qwalk` require at least two qubits. Use
 positive multiples of 13 for `seven_qubit_steane_code` and 17 for
 `shors_nine_qubit_code`, and nonnegative depths and repetitions. Check the
-[benchmark catalogue](https://mqt.readthedocs.io/projects/bench/en/latest/benchmark_selection.html)
+[benchmark catalogue](https://mqt.readthedocs.io/projects/bench/latest/benchmark_selection.html)
 for each factory's constraints.
 
 ### Compilation and QASM exports
@@ -100,7 +100,7 @@ Loop jumps use Qiskit's names `break_loop` and `continue_loop` instead of
 `break` and `continue`.
 
 Encoded circuits may contain opaque logical gates. See the
-[error-correction guide](https://mqt.readthedocs.io/projects/bench/en/latest/error_correction.html)
+[error-correction guide](https://mqt.readthedocs.io/projects/bench/latest/error_correction.html)
 for the `encoding` option's compilation and export limits.
 
 ## [2.3.0]
@@ -229,7 +229,7 @@ other Qiskit components.
 The `get_benchmark` function has been redesigned to provide a more modular and
 extensible way to retrieve benchmarks. As a consequence, the function signature
 has changed. Please see the
-[API documentation](https://mqt.readthedocs.io/projects/bench/en/stable/parameter.html)
+[API documentation](https://mqt.readthedocs.io/projects/bench/stable/parameter.html)
 for the updated function signature and the examples provided below.
 
 ```python
