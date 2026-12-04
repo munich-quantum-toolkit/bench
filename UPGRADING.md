@@ -11,6 +11,12 @@ of changes including minor and patch releases, please refer to the
 MQT Bench requires Python 3.11.5 or newer. If you use Python 3.11.0–3.11.4,
 upgrade Python before updating MQT Bench.
 
+### Python version queries
+
+This release removes the attributes for querying the version of the Python
+package, `mqt.bench.__version__` and `mqt.bench.__version_tuple__`. Use
+`importlib.metadata.version("mqt-bench")` to query the installed version.
+
 ## [2.4.0]
 
 ### Dependencies

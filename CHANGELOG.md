@@ -25,6 +25,11 @@ that minor releases may include breaking changes.
 - 🐛 Reject custom benchmark, gate-set, and device names that match built-ins
   regardless of import order ([#1168]) ([**@simon1hofmann**])
 
+### Removed
+
+- 🔥 Remove the attributes for querying the version of the Python package
+  ([#1191]) ([**@denialhaag**])
+
 ## [2.4.0] - 2026-11-13
 
 _If you are upgrading: please see [`UPGRADING.md`](UPGRADING.md#240)._
@@ -305,6 +310,7 @@ _📚 Refer to the [GitHub Release Notes] for previous changelogs._
 
 <!-- PR links (sorted by PR number in descending order) -->
 
+[#1191]: https://github.com/munich-quantum-toolkit/bench/pull/1191
 [#1179]: https://github.com/munich-quantum-toolkit/bench/pull/1179
 [#1173]: https://github.com/munich-quantum-toolkit/bench/pull/1173
 [#1168]: https://github.com/munich-quantum-toolkit/bench/pull/1168

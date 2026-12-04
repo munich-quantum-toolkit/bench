@@ -10,8 +10,6 @@
 
 from __future__ import annotations
 
-from importlib.metadata import version
-
 from mqt.bench.benchmark_generation import (
     BenchmarkLevel,
     get_benchmark,
@@ -21,13 +19,8 @@ from mqt.bench.benchmark_generation import (
     get_benchmark_native_gates,
 )
 
-__version__ = version("mqt-bench")
-__version_tuple__ = tuple(int(part) if part.isdecimal() else part for part in __version__.split("."))
-
 __all__ = [
     "BenchmarkLevel",
-    "__version__",
-    "__version_tuple__",
     "get_benchmark",
     "get_benchmark_alg",
     "get_benchmark_indep",
