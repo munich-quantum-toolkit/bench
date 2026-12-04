@@ -75,7 +75,6 @@ if TYPE_CHECKING:  # pragma: no cover
     from qiskit.circuit.quantumcircuitdata import QuantumCircuitData
 
 
-import mqt.bench
 import mqt.bench.configuration_options
 from mqt.bench.benchmark_generation import (
     BenchmarkLevel,
@@ -1762,7 +1761,7 @@ def test_write_circuit_qpy(tmp_path: Path) -> None:
 
     header = circ.metadata["mqt_bench"]
     assert header.startswith(f"// Benchmark created by MQT Bench on {dt.datetime.now(tz=dt.UTC).date()}")
-    assert "// MQT Bench version:" in header
+    assert f"// MQT Bench version: {metadata.version('mqt.bench')}" in header.splitlines()
     assert "// SPDX-License-Identifier: MIT" in header.splitlines()
     assert "// Output format: qpy" in header
     generation = circ.metadata["mqt_bench_generation"]
@@ -2171,12 +2170,6 @@ def test_configuration_options() -> None:
     options = mqt.bench.configuration_options.ConfigurationOptions(seed=None)
     circuit = get_benchmark_alg("vqe_real_amp", 2, **options)
     assert circuit.metadata["mqt_bench_generation"]["parameter_seed"] is None
-
-
-def test_version() -> None:
-    """Test that the package version is accessible."""
-    assert mqt.bench.__version__ == metadata.version("mqt-bench")
-    assert ".".join(map(str, mqt.bench.__version_tuple__)) == mqt.bench.__version__
 
 
 @pytest.mark.parametrize("compiler", ["missing", "", "Qiskit"])
