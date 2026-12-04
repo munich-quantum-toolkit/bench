@@ -71,7 +71,7 @@ python -m pip install mqt.bench
 Verify the installation:
 
 ```console
-python -c "import mqt.bench; print(mqt.bench.__version__)"
+python -c "from importlib.metadata import version; print(version('mqt.bench'))"
 ```
 
 This prints the installed package version.
