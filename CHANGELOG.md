@@ -15,7 +15,7 @@ that minor releases may include breaking changes.
 ### Changed
 
 - ⚡ Speed up circuit generation for repeated quantum walk steps and mirror
-  circuits ([**@simon1hofmann**])
+  circuits ([#1199]) ([**@simon1hofmann**])
 - ⚡ Speed up QAOA circuit construction by batching gates in each layer
   ([#1166]) ([**@simon1hofmann**])
 - ⬆️ Update [munich-quantum-toolkit/workflows] to `v3.0.0` ([#1179])
@@ -320,6 +320,7 @@ _📚 Refer to the [GitHub Release Notes] for previous changelogs._
 
 <!-- PR links (sorted by PR number in descending order) -->
 
+[#1199]: https://github.com/munich-quantum-toolkit/bench/pull/1199
 [#1191]: https://github.com/munich-quantum-toolkit/bench/pull/1191
 [#1179]: https://github.com/munich-quantum-toolkit/bench/pull/1179
 [#1173]: https://github.com/munich-quantum-toolkit/bench/pull/1173
