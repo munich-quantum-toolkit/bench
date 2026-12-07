@@ -14,12 +14,29 @@ that minor releases may include breaking changes.
 
 ### Changed
 
+- ⚡ Speed up QAOA circuit construction by batching gates in each layer
+  ([#1166]) ([**@simon1hofmann**])
+- ⬆️ Update [munich-quantum-toolkit/workflows] to `v3.0.0` ([#1179])
+  ([**@denialhaag**])
 - ⬆️ Require Python 3.11.5 or newer ([#1164]) ([**@simon1hofmann**])
 
 ### Fixed
 
 - 🐛 Preserve physical qubit placement when mirroring Qiskit-mapped circuits
   ([#1167]) ([**@simon1hofmann**])
+- 🐛 Export amplitude-estimation circuits to OpenQASM and avoid numerical
+  failures when constructing larger instances ([#1165]) ([**@simon1hofmann**])
+- 🐛 Fix the iteration count calculation for wide structured Grover circuits
+  ([#1165]) ([**@simon1hofmann**])
+- 🐛 Build the QNN benchmark with the ZZ feature map instead of the Z feature
+  map ([#1173]) ([**@witold-andelie**])
+- 🐛 Reject custom benchmark, gate-set, and device names that match built-ins
+  regardless of import order ([#1168]) ([**@simon1hofmann**])
+
+### Removed
+
+- 🔥 Remove the attributes for querying the version of the Python package
+  ([#1191]) ([**@denialhaag**])
 
 ## [2.4.0] - 2026-11-13
 
@@ -299,9 +316,15 @@ _📚 Refer to the [GitHub Release Notes] for previous changelogs._
 [2.0.0]: https://github.com/munich-quantum-toolkit/bench/releases/tag/v2.0.0
 [1.1.9]: https://github.com/munich-quantum-toolkit/bench/releases/tag/v1.1.9
 
-<!-- PR links -->
+<!-- PR links (sorted by PR number in descending order) -->
 
+[#1191]: https://github.com/munich-quantum-toolkit/bench/pull/1191
+[#1179]: https://github.com/munich-quantum-toolkit/bench/pull/1179
+[#1173]: https://github.com/munich-quantum-toolkit/bench/pull/1173
+[#1168]: https://github.com/munich-quantum-toolkit/bench/pull/1168
 [#1167]: https://github.com/munich-quantum-toolkit/bench/pull/1167
+[#1166]: https://github.com/munich-quantum-toolkit/bench/pull/1166
+[#1165]: https://github.com/munich-quantum-toolkit/bench/pull/1165
 [#1164]: https://github.com/munich-quantum-toolkit/bench/pull/1164
 [#1151]: https://github.com/munich-quantum-toolkit/bench/pull/1151
 [#1136]: https://github.com/munich-quantum-toolkit/bench/pull/1136
@@ -425,6 +448,7 @@ _📚 Refer to the [GitHub Release Notes] for previous changelogs._
 [**@jyothikacodes**]: https://github.com/jyothikacodes
 [**@NiranjanRSoorej06**]: https://github.com/NiranjanRSoorej06
 [**@gautham0104-neitizen**]: https://github.com/gautham0104-neitizen
+[**@witold-andelie**]: https://github.com/witold-andelie
 
 <!-- General links -->
 
@@ -432,3 +456,4 @@ _📚 Refer to the [GitHub Release Notes] for previous changelogs._
 [Common Changelog]: https://common-changelog.org
 [Semantic Versioning]: https://semver.org/spec/v2.0.0.html
 [GitHub Release Notes]: https://github.com/munich-quantum-toolkit/bench/releases
+[munich-quantum-toolkit/workflows]: https://github.com/munich-quantum-toolkit/workflows
