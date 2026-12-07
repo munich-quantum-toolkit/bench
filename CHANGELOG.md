@@ -14,6 +14,8 @@ that minor releases may include breaking changes.
 
 ### Changed
 
+- ⚡ Speed up QAOA circuit construction by batching gates in each layer
+  ([#1166]) ([**@simon1hofmann**])
 - ⬆️ Update [munich-quantum-toolkit/workflows] to `v3.0.0` ([#1179])
   ([**@denialhaag**])
 - ⬆️ Require Python 3.11.5 or newer ([#1164]) ([**@simon1hofmann**])
@@ -318,6 +320,7 @@ _📚 Refer to the [GitHub Release Notes] for previous changelogs._
 [#1179]: https://github.com/munich-quantum-toolkit/bench/pull/1179
 [#1173]: https://github.com/munich-quantum-toolkit/bench/pull/1173
 [#1168]: https://github.com/munich-quantum-toolkit/bench/pull/1168
+[#1166]: https://github.com/munich-quantum-toolkit/bench/pull/1166
 [#1165]: https://github.com/munich-quantum-toolkit/bench/pull/1165
 [#1164]: https://github.com/munich-quantum-toolkit/bench/pull/1164
 [#1151]: https://github.com/munich-quantum-toolkit/bench/pull/1151
