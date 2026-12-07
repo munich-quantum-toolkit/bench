@@ -22,6 +22,8 @@ that minor releases may include breaking changes.
 
 ### Fixed
 
+- 🐛 Preserve physical qubit placement when mirroring Qiskit-mapped circuits
+  ([#1167]) ([**@simon1hofmann**])
 - 🐛 Export amplitude-estimation circuits to OpenQASM and avoid numerical
   failures when constructing larger instances ([#1165]) ([**@simon1hofmann**])
 - 🐛 Fix the iteration count calculation for wide structured Grover circuits
@@ -320,6 +322,7 @@ _📚 Refer to the [GitHub Release Notes] for previous changelogs._
 [#1179]: https://github.com/munich-quantum-toolkit/bench/pull/1179
 [#1173]: https://github.com/munich-quantum-toolkit/bench/pull/1173
 [#1168]: https://github.com/munich-quantum-toolkit/bench/pull/1168
+[#1167]: https://github.com/munich-quantum-toolkit/bench/pull/1167
 [#1166]: https://github.com/munich-quantum-toolkit/bench/pull/1166
 [#1165]: https://github.com/munich-quantum-toolkit/bench/pull/1165
 [#1164]: https://github.com/munich-quantum-toolkit/bench/pull/1164
