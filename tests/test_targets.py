@@ -166,6 +166,8 @@ def test_dynamic_device_registration(monkeypatch: pytest.MonkeyPatch) -> None:
     assert dev.num_qubits == 1
     num_qubits = 2
     assert get_device("dummy_device").num_qubits == 2
+    with pytest.raises(ValueError, match="already registered"):
+        register_device("dummy_device")(Target)
 
 
 def test_dynamic_gateset_registration(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -190,39 +192,8 @@ def test_dynamic_gateset_registration(monkeypatch: pytest.MonkeyPatch) -> None:
     with pytest.raises(ValueError, match=re.escape("Gate 'dummy_gate' not found in available custom gates.")):
         get_target_for_gateset("dummy_gateset", 2)
 
-
-def test_duplicate_device_registration(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Registering the same name twice must raise ValueError."""
-    get_available_device_names()
-    monkeypatch.setattr("mqt.bench.targets.devices._registry._REGISTRY", {})
-
-    @register_device("dup_device")
-    def _factory1() -> Target:
-        return Target(num_qubits=1)
-
-    # second registration with same name should fail
     with pytest.raises(ValueError, match="already registered"):
-
-        @register_device("dup_device")
-        def _factory2() -> Target:
-            return Target(num_qubits=1)
-
-
-def test_duplicate_gateset_registration(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Registering the same name twice must raise ValueError."""
-    get_available_gateset_names()
-    monkeypatch.setattr("mqt.bench.targets.gatesets._registry._REGISTRY", {})
-
-    @register_gateset("dup_device")
-    def _factory1() -> list[str]:
-        return ["dummy_gate"]
-
-    # second registration with same name should fail
-    with pytest.raises(ValueError, match="already registered"):
-
-        @register_gateset("dup_device")
-        def _factory2() -> list[str]:
-            return ["dummy_gate"]
+        register_gateset("dummy_gateset")(list)
 
 
 @pytest.mark.parametrize("device_name", get_available_device_names())
