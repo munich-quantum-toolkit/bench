@@ -20,6 +20,10 @@ that minor releases may include breaking changes.
 
 ### Fixed
 
+- 🐛 Export amplitude-estimation circuits to OpenQASM and avoid numerical
+  failures when constructing larger instances ([#1165]) ([**@simon1hofmann**])
+- 🐛 Fix the iteration count calculation for wide structured Grover circuits
+  ([#1165]) ([**@simon1hofmann**])
 - 🐛 Build the QNN benchmark with the ZZ feature map instead of the Z feature
   map ([#1173]) ([**@witold-andelie**])
 - 🐛 Reject custom benchmark, gate-set, and device names that match built-ins
@@ -314,6 +318,7 @@ _📚 Refer to the [GitHub Release Notes] for previous changelogs._
 [#1179]: https://github.com/munich-quantum-toolkit/bench/pull/1179
 [#1173]: https://github.com/munich-quantum-toolkit/bench/pull/1173
 [#1168]: https://github.com/munich-quantum-toolkit/bench/pull/1168
+[#1165]: https://github.com/munich-quantum-toolkit/bench/pull/1165
 [#1164]: https://github.com/munich-quantum-toolkit/bench/pull/1164
 [#1151]: https://github.com/munich-quantum-toolkit/bench/pull/1151
 [#1136]: https://github.com/munich-quantum-toolkit/bench/pull/1136
