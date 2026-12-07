@@ -28,6 +28,9 @@ that minor releases may include breaking changes.
   map ([#1173]) ([**@witold-andelie**])
 - 🐛 Reject custom benchmark, gate-set, and device names that match built-ins
   regardless of import order ([#1168]) ([**@simon1hofmann**])
+
+### Removed
+
 - 🔥 Remove the attributes for querying the version of the Python package
   ([#1191]) ([**@denialhaag**])
 
