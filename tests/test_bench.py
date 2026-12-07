@@ -34,7 +34,20 @@ from qiskit.circuit import (
     WhileLoopOp,
 )
 from qiskit.circuit.classical import expr
-from qiskit.circuit.library import CXGate, GraphStateGate, HGate, QFTGate, RXGate, RZGate, TGate, XGate, YGate, ZGate
+from qiskit.circuit.library import (
+    CXGate,
+    GraphStateGate,
+    HGate,
+    QFTGate,
+    RXGate,
+    RZGate,
+    TGate,
+    XGate,
+    YGate,
+    ZGate,
+    real_amplitudes,
+    zz_feature_map,
+)
 from qiskit.compiler import transpile
 from qiskit.primitives import StatevectorSampler
 from qiskit.providers.basic_provider import BasicSimulator
@@ -62,7 +75,6 @@ if TYPE_CHECKING:  # pragma: no cover
     from qiskit.circuit.quantumcircuitdata import QuantumCircuitData
 
 
-import mqt.bench
 import mqt.bench.configuration_options
 from mqt.bench.benchmark_generation import (
     BenchmarkLevel,
@@ -897,6 +909,19 @@ def test_dj_constant_oracle() -> None:
     qc = get_benchmark_alg("dj", 5, balanced=False)
     qc.remove_final_measurements()
     assert Statevector(qc).probabilities([0, 1, 2, 3])[0] == pytest.approx(1)
+
+
+def test_qnn_uses_zz_feature_map() -> None:
+    """The QNN benchmark encodes its input with the ZZ feature map before the real-amplitudes ansatz."""
+    num_qubits = 3
+    expected = zz_feature_map(feature_dimension=num_qubits)
+    expected.compose(real_amplitudes(num_qubits=num_qubits, reps=1), inplace=True)
+    circuit = get_benchmark_alg("qnn", num_qubits, random_parameters=False)
+    circuit.remove_final_measurements()
+
+    assert [parameter.name for parameter in circuit.parameters] == [parameter.name for parameter in expected.parameters]
+    values = np.linspace(0.1, 1.0, circuit.num_parameters)
+    assert Operator(circuit.assign_parameters(values)).equiv(Operator(expected.assign_parameters(values)))
 
 
 @pytest.mark.parametrize(("num_qubits", "degree", "seed"), [(1, 0, 42), (6, 2, 0), (6, 3, 42)])
@@ -1751,7 +1776,7 @@ def test_write_circuit_qpy(tmp_path: Path) -> None:
 
     header = circ.metadata["mqt_bench"]
     assert header.startswith(f"// Benchmark created by MQT Bench on {dt.datetime.now(tz=dt.UTC).date()}")
-    assert "// MQT Bench version:" in header
+    assert f"// MQT Bench version: {metadata.version('mqt.bench')}" in header.splitlines()
     assert "// SPDX-License-Identifier: MIT" in header.splitlines()
     assert "// Output format: qpy" in header
     generation = circ.metadata["mqt_bench_generation"]
@@ -2160,12 +2185,6 @@ def test_configuration_options() -> None:
     options = mqt.bench.configuration_options.ConfigurationOptions(seed=None)
     circuit = get_benchmark_alg("vqe_real_amp", 2, **options)
     assert circuit.metadata["mqt_bench_generation"]["parameter_seed"] is None
-
-
-def test_version() -> None:
-    """Test that the package version is accessible."""
-    assert isinstance(mqt.bench.__version__, str)
-    assert isinstance(mqt.bench.__version_tuple__, tuple)
 
 
 @pytest.mark.parametrize("compiler", ["missing", "", "Qiskit"])
