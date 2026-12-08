@@ -1545,9 +1545,8 @@ def test_clifford_t_preserves_measurements(opt_level: int, measurement_case: str
     ],
 )
 @pytest.mark.parametrize("mirror", [False, True])
-@pytest.mark.parametrize("fmt", [OutputFormat.QASM2, OutputFormat.QASM3])
 def test_unmapped_compilation_preserves_permutations(
-    level: BenchmarkLevel, gateset: str | None, opt_level: int, mirror: bool, fmt: OutputFormat
+    level: BenchmarkLevel, gateset: str | None, opt_level: int, mirror: bool
 ) -> None:
     """Preserve logical SWAPs through compilation, mirrors, and QASM export."""
     qc = QuantumCircuit(4)
@@ -1569,15 +1568,16 @@ def test_unmapped_compilation_preserves_permutations(
     assert Operator.from_circuit(compiled).equiv(expected)
     assert Operator(compiled).equiv(expected)
 
-    stream = io.StringIO()
-    write_circuit(compiled, stream, level, fmt, target)
-    assert stream.getvalue().startswith("// Benchmark created by MQT Bench on")
-    restored = (
-        qasm2.loads(stream.getvalue(), custom_instructions=qasm2.LEGACY_CUSTOM_INSTRUCTIONS)
-        if fmt is OutputFormat.QASM2
-        else qasm3.loads(stream.getvalue())
-    )
-    assert Operator(restored).equiv(expected)
+    for fmt in (OutputFormat.QASM2, OutputFormat.QASM3):
+        stream = io.StringIO()
+        write_circuit(compiled, stream, level, fmt, target)
+        assert stream.getvalue().startswith("// Benchmark created by MQT Bench on")
+        restored = (
+            qasm2.loads(stream.getvalue(), custom_instructions=qasm2.LEGACY_CUSTOM_INSTRUCTIONS)
+            if fmt is OutputFormat.QASM2
+            else qasm3.loads(stream.getvalue())
+        )
+        assert Operator(restored).equiv(expected), fmt
 
 
 def test_benchmark_helper_shor() -> None:
@@ -2089,25 +2089,23 @@ def test_algorithm_mirror_preserves_input_layout() -> None:
     assert mirror.layout.final_index_layout() == [0, 1, 2]
 
 
-def test_dynamic_benchmark_registration() -> None:
+def test_dynamic_benchmark_registration(monkeypatch: pytest.MonkeyPatch) -> None:
     """A benchmark registered at runtime should immediately be visible through the public helpers."""
+    get_benchmark_catalog()
+    monkeypatch.setattr("mqt.bench.benchmarks._registry._REGISTRY", {})
 
     @register_benchmark("dummy_benchmark", description="Dummy benchmark")
     def _dummy_factory(num_qubits: int) -> QuantumCircuit:
         return QuantumCircuit(num_qubits, name="dummy_benchmark")
 
-    names = get_available_benchmark_names()
-    assert "dummy_benchmark" in names
+    assert "dummy_benchmark" in get_available_benchmark_names()
     assert get_benchmark_catalog()["dummy_benchmark"] == "Dummy benchmark"
     assert get_benchmark_description("dummy_benchmark") == "Dummy benchmark"
 
-    benchmark = create_circuit("dummy_benchmark", 3)
-    assert benchmark.name == "dummy_benchmark"
-    assert benchmark.num_qubits == 3
-
-    benchmark = create_circuit("dummy_benchmark", 2)
-    assert benchmark.name == "dummy_benchmark"
-    assert benchmark.num_qubits == 2
+    for width in (2, 3):
+        benchmark = create_circuit("dummy_benchmark", width)
+        assert benchmark.name == "dummy_benchmark"
+        assert benchmark.num_qubits == width
 
     with pytest.raises(
         ValueError,
@@ -2117,21 +2115,8 @@ def test_dynamic_benchmark_registration() -> None:
     ):
         create_circuit("nonexistent_benchmark", 3)
 
-
-def test_duplicate_benchmark_registration() -> None:
-    """Registering the same name twice must raise ValueError."""
-    benchmark_name = "dup_benchmark"
-
-    @register_benchmark(benchmark_name)
-    def _dummy_factory1(num_qubits: int) -> QuantumCircuit:
-        return QuantumCircuit(num_qubits, name=benchmark_name)
-
-    # second registration with same name should fail
     with pytest.raises(ValueError, match="already registered"):
-
-        @register_benchmark(benchmark_name)
-        def _dummy_factory2(num_qubits: int) -> QuantumCircuit:
-            return QuantumCircuit(num_qubits, name=benchmark_name)
+        register_benchmark("dummy_benchmark")(QuantumCircuit)
 
 
 def test_catalogue_and_names_match() -> None:
