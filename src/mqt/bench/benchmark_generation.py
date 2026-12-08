@@ -22,7 +22,7 @@ from qiskit import generate_preset_pass_manager
 from qiskit.circuit import CircuitError, ClassicalRegister, Gate, QuantumCircuit, SessionEquivalenceLibrary
 from qiskit.compiler import transpile
 from qiskit.transpiler import Layout, StagedPassManager, Target
-from qiskit.transpiler.passes import OptimizeCliffordT, RemoveFinalMeasurements
+from qiskit.transpiler.passes import OptimizeCliffordT
 
 from .benchmarks import create_circuit
 from .error_correction import get_available_encoding_names, get_transpiler
@@ -149,9 +149,9 @@ def _create_mirror_circuit(target_qc: QuantumCircuit, *, pass_manager: PassManag
     Raises:
         ValueError: If the circuit cannot be inverted after removing final measurements.
     """
-    # Check inversion before modifying the input circuit.
     try:
-        qc_inv = RemoveFinalMeasurements()(target_qc).inverse()
+        target_qc.remove_final_measurements(inplace=True)
+        qc_inv = target_qc.inverse()
     except CircuitError as exc:
         msg = (
             "Cannot mirror this circuit: after removing final measurements, it contains operations "
@@ -159,8 +159,6 @@ def _create_mirror_circuit(target_qc: QuantumCircuit, *, pass_manager: PassManag
             "Set generate_mirror_circuit=False."
         )
         raise ValueError(msg) from exc
-
-    target_qc.remove_final_measurements(inplace=True)
 
     # Keep optimization from cancelling both halves of the mirror.
     dag = target_qc.to_dag()
@@ -291,7 +289,7 @@ def get_benchmark_alg(
         raise ValueError(msg)
 
     qc, generation = _get_circuit(benchmark, circuit_size, random_parameters, **kwargs)
-    if qc is benchmark:
+    if qc is benchmark or generate_mirror_circuit:
         qc = qc.copy()
     _record_generation(qc, BenchmarkLevel.ALG, generation, mirror=generate_mirror_circuit, encoding=encoding)
     if generate_mirror_circuit:

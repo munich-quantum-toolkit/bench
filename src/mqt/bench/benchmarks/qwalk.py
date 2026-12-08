@@ -52,9 +52,9 @@ def create_circuit(
     if coin_state_preparation is not None:
         qc.append(coin_state_preparation, coin[:])
 
-    walk = QuantumCircuit(node, coin) if for_loop else qc
-    for _ in range(1 if for_loop else depth):
-        # Hadamard coin operator
+    steps = range(depth)
+    if steps or for_loop:
+        walk = QuantumCircuit(node, coin) if for_loop or depth > 1 else qc
         walk.h(coin)
 
         # controlled increment
@@ -73,8 +73,11 @@ def create_circuit(
             walk.x(node[1:])
         walk.x(coin)
 
-    if for_loop:
-        qc.append(ForLoopOp(range(depth), None, walk), qc.qubits)
+        if for_loop:
+            qc.append(ForLoopOp(steps, None, walk), qc.qubits)
+        elif depth > 1:
+            for _ in steps:
+                qc.compose(walk, inplace=True)
 
     qc.measure_all()
 
