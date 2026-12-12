@@ -6,12 +6,6 @@ of changes including minor and patch releases, please refer to the
 
 ## [Unreleased]
 
-### Amplitude estimation
-
-Regenerate wide `ae` circuits and their reference results. MQT Bench computes
-bounded rotation angles for the controlled powers so that large powers retain
-the phase set by the input probability.
-
 ### Dependencies
 
 MQT Bench requires Python 3.11.5 or newer. If you use Python 3.11.0–3.11.4,

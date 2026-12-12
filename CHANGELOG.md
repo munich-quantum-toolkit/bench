@@ -24,8 +24,9 @@ that minor releases may include breaking changes.
 
 ### Fixed
 
-- 🐛 Preserve controlled rotation phases in wide amplitude estimation circuits
-  ([#1209]) ([**@simon1hofmann**])
+- 🐛 Correct the phases of controlled rotations in amplitude estimation.
+  Regenerate wide `ae` circuits and their reference results ([#1209])
+  ([**@simon1hofmann**])
 - 🐛 Preserve physical qubit placement when mirroring Qiskit-mapped circuits
   ([#1167]) ([**@simon1hofmann**])
 - 🐛 Export amplitude-estimation circuits to OpenQASM and avoid numerical
