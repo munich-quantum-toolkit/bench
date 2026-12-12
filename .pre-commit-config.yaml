@@ -96,7 +96,7 @@ repos:
 
   ## Format BibTeX files with bibtex-tidy
   - repo: https://github.com/FlamingTempura/bibtex-tidy
-    rev: v1.15.1
+    rev: v1.16.0
     hooks:
       - id: bibtex-tidy
         args:
@@ -151,7 +151,7 @@ repos:
 
   ## Check Python types with ty
   - repo: https://github.com/astral-sh/ty-pre-commit
-    rev: v0.0.114
+    rev: v1.2.0
     hooks:
       - id: ty
         args: [--isolated]

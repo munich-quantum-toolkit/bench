@@ -134,9 +134,9 @@ def test_cli_parameter_binding(flag: str, script_runner: ScriptRunner) -> None:
 
 def test_cli_benchmark_options(script_runner: ScriptRunner) -> None:
     """Forward JSON options to the selected benchmark."""
-    ret = _generate(script_runner, "alg", "qwalk", 3, "--benchmark-options", '{"depth": 0}')
+    ret = _generate(script_runner, "alg", "qwalk", 3, "--benchmark-options", '{"depth": 2, "for_loop": true}')
     assert ret.success
-    assert dumps(create_circuit("qwalk", 3, depth=0)) in ret.stdout
+    assert dumps(create_circuit("qwalk", 3, depth=2, for_loop=True)) in ret.stdout
 
 
 @pytest.mark.parametrize(
@@ -164,6 +164,10 @@ def test_cli_benchmark_options(script_runner: ScriptRunner) -> None:
             "not a supported device",
         ),
         (["--level", "alg", "--algorithm", "bv", "--num-qubits", "0"], "must be a positive integer"),
+        (
+            ["--level", "nativegates", "--algorithm", "ghz", "--num-qubits", "-1", "--target", "ibm_heron"],
+            "--num-qubits must be a positive integer",
+        ),
         (["--level", "alg", "--algorithm", "graphstate", "--num-qubits", "2"], "degree must satisfy"),
         (
             [
@@ -180,6 +184,9 @@ def test_cli_benchmark_options(script_runner: ScriptRunner) -> None:
         ),
         (["--benchmark-options", "{"], "--benchmark-options:"),
         (["--benchmark-options", "[]"], "must be a JSON object"),
+        (["--benchmark-options", '{"for_loop": "false"}'], "for_loop must be a JSON boolean"),
+        (["--benchmark-options", '{"state_preparation": {}}'], "state_preparation requires the Python API"),
+        (["--benchmark-options", '{"coin_state_preparation": []}'], "coin_state_preparation requires the Python API"),
         (
             ["--level", "alg", "--algorithm", "ghz", "--num-qubits", "3", "--benchmark-options", '{"unknown": 1}'],
             "unexpected keyword argument",

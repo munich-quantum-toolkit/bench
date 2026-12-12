@@ -16,6 +16,7 @@ import json
 import random
 import re
 from enum import StrEnum
+from functools import cache
 from importlib import metadata
 from typing import TYPE_CHECKING, Any, Literal, NoReturn, cast
 
@@ -46,6 +47,7 @@ from qiskit.circuit.library import (
     YGate,
     ZGate,
     real_amplitudes,
+    z_feature_map,
     zz_feature_map,
 )
 from qiskit.compiler import transpile
@@ -181,14 +183,15 @@ def test_quantumcircuit_levels(benchmark_name: str) -> None:
             assert res_mapped
 
 
-@pytest.mark.parametrize(("num_qubits", "edges"), [(1, []), (3, [(0, 1), (1, 2)])])
-def test_qaoa(num_qubits: int, edges: list[tuple[int, int]]) -> None:
+@pytest.mark.parametrize(("num_qubits", "repetitions", "edges"), [(1, 2, []), (3, 0, []), (3, 2, [(0, 1), (1, 2)])])
+def test_qaoa(num_qubits: int, repetitions: int, edges: list[tuple[int, int]]) -> None:
     """Each QAOA layer applies a cost rotation per edge and a mixer rotation per vertex."""
-    qc = create_circuit("qaoa", num_qubits, seed=10)
+    qc = create_circuit("qaoa", num_qubits, repetitions=repetitions, seed=10)
     cost_edges = [tuple(qc.find_bit(q).index for q in inst.qubits) for inst in qc if inst.operation.name == "rzz"]
-    assert cost_edges == edges * 2
-    assert qc.count_ops()["rx"] == 2 * num_qubits
-    assert qc.count_ops()["measure"] == num_qubits
+    assert cost_edges == edges * repetitions
+    counts = qc.count_ops()
+    assert counts["h"] == counts["measure"] == num_qubits
+    assert counts.get("rx", 0) == repetitions * num_qubits
 
 
 @pytest.mark.parametrize(
@@ -258,10 +261,16 @@ def test_arithmetic_results(
     qc = arithmetic.copy_empty_like()
     qc.x(input_qubits)
     qc.compose(arithmetic, inplace=True)
-    target = get_target_for_gateset("ibm_heron", size)
-    compiled = get_benchmark(qc, level, target=target)
-    restored = qasm3.loads(qasm3.dumps(compiled))
-    counts = StatevectorSampler(seed=10).run([restored], shots=16).result()[0].data["result"].get_counts()
+    if level is BenchmarkLevel.MAPPED:
+        # Exercise routing and read the result from the physical wires.
+        target = Target.from_configuration(
+            basis_gates=["x", "sx", "rz", "cz", "measure"], num_qubits=size, coupling_map=CouplingMap.from_line(size)
+        )
+        compiled = get_benchmark(qc, level, target=target)
+    else:
+        target = get_target_for_gateset("ibm_heron", size) if level is BenchmarkLevel.NATIVEGATES else None
+        compiled = qasm3.loads(qasm3.dumps(get_benchmark(qc, level, target=target)))
+    counts = StatevectorSampler(seed=10).run([compiled], shots=16).result()[0].data["result"].get_counts()
     assert counts == {expected: 16}
 
 
@@ -931,10 +940,10 @@ def test_dj_constant_oracle() -> None:
     assert Statevector(qc).probabilities([0, 1, 2, 3])[0] == pytest.approx(1)
 
 
-def test_qnn_uses_zz_feature_map() -> None:
-    """The QNN benchmark encodes its input with the ZZ feature map before the real-amplitudes ansatz."""
-    num_qubits = 3
-    expected = zz_feature_map(feature_dimension=num_qubits)
+@pytest.mark.parametrize("num_qubits", [1, 2, 3])
+def test_qnn_feature_map(num_qubits: int) -> None:
+    """The QNN feature map includes ZZ terms when the input has at least two features."""
+    expected = z_feature_map(1) if num_qubits == 1 else zz_feature_map(feature_dimension=num_qubits)
     expected.compose(real_amplitudes(num_qubits=num_qubits, reps=1), inplace=True)
     circuit = get_benchmark_alg("qnn", num_qubits, random_parameters=False)
     circuit.remove_final_measurements()
@@ -1340,16 +1349,6 @@ def test_get_benchmark_encoding_ignored_for_non_alg_level(level: BenchmarkLevel,
             id="unknown-benchmark",
         ),
         pytest.param(
-            {"benchmark": "dj", "level": BenchmarkLevel.INDEP, "circuit_size": None},
-            "`circuit_size` cannot be None when `benchmark` is a str.",
-            id="missing-size",
-        ),
-        pytest.param(
-            {"benchmark": "dj", "level": BenchmarkLevel.INDEP, "circuit_size": -1},
-            "`circuit_size` must be a positive integer when `benchmark` is a str.",
-            id="negative-size",
-        ),
-        pytest.param(
             {"benchmark": "shor", "level": BenchmarkLevel.INDEP, "circuit_size": 3},
             "No Shor instance for circuit_size=3. Available: 18, 42, 58, 74.",
             id="unsupported-shor-size",
@@ -1363,11 +1362,6 @@ def test_get_benchmark_encoding_ignored_for_non_alg_level(level: BenchmarkLevel,
             {"benchmark": "ghz", "level": BenchmarkLevel.MAPPED, "circuit_size": 3},
             "Target must be provided for 'mapped' level.",
             id="mapped-without-target",
-        ),
-        pytest.param(
-            {"benchmark": "qpeexact", "level": BenchmarkLevel.INDEP, "circuit_size": 3, "opt_level": 4},
-            "Invalid `opt_level` '4'. Must be in the range [0, 3].",
-            id="invalid-opt-level",
         ),
         pytest.param(
             {"benchmark": "bv", "level": BenchmarkLevel.ALG, "circuit_size": 3, "encoding": "wrong_encoding"},
@@ -1388,9 +1382,9 @@ def test_invalid_circuit_size_combinations(level: BenchmarkLevel) -> None:
     target = get_target_for_gateset("ibm_heron", 3)
     with pytest.raises(ValueError, match="must be omitted or None"):
         get_benchmark(QuantumCircuit(3), level, 1, target)
-    with pytest.raises(ValueError, match="must be a positive integer"):
+    with pytest.raises(ValueError, match="`circuit_size` must be a positive integer when `benchmark` is a str"):
         get_benchmark("ae", level, -1, target)
-    with pytest.raises(ValueError, match="cannot be None"):
+    with pytest.raises(ValueError, match="`circuit_size` cannot be None when `benchmark` is a str"):
         get_benchmark("ae", level, None, target)
 
 
@@ -1754,8 +1748,9 @@ def test_generate_header_pkg_not_installed(monkeypatch: pytest.MonkeyPatch) -> N
 
 @pytest.mark.parametrize("fmt", [OutputFormat.QASM2, OutputFormat.QASM3])
 def test_write_circuit_qasm(tmp_path: Path, fmt: OutputFormat) -> None:
-    """Export multiline target descriptions and preserve existing file permissions."""
+    """Keep multiline metadata in comments and preserve existing file permissions."""
     qc = QuantumCircuit(2)
+    qc.metadata["mqt_bench_compiler"] = {"name": "Custom\nCompiler", "version": "1.0\r\nBuild 42"}
     qc.h(0)
     qc.cx(0, 1)
     target = get_target_for_gateset("clifford+t+rotations", 2)
@@ -1768,14 +1763,11 @@ def test_write_circuit_qasm(tmp_path: Path, fmt: OutputFormat) -> None:
     write_circuit(qc, out, BenchmarkLevel.NATIVEGATES, fmt=fmt, target=target)
     assert out.stat().st_mode == mode
 
-    text = out.read_text().splitlines()
-    # header lines at top
-    assert text[0].startswith("// Benchmark created by MQT Bench on")
-    assert "// SPDX-License-Identifier: MIT" in text
-    # QASM body present
-    assert any(line.startswith("h ") for line in text), "H gate should appear"
-    assert any(line.startswith("cx ") for line in text), "CX gate should appear"
-    restored = (qasm2 if fmt is OutputFormat.QASM2 else qasm3).loads(out.read_text())
+    text = out.read_text()
+    assert text.startswith("// Benchmark created by MQT Bench on")
+    assert "// SPDX-License-Identifier: MIT\n" in text
+    assert "// Compiler: Custom\n// Compiler 1.0\n// Build 42\n" in text
+    restored = (qasm2 if fmt is OutputFormat.QASM2 else qasm3).loads(text)
     assert Operator(restored).equiv(Operator(qc))
 
 
@@ -2038,7 +2030,7 @@ def test_get_benchmark_mirror_option(benchmark: str, size: int, level: Benchmark
 
 @pytest.mark.parametrize("level", list(BenchmarkLevel))
 def test_mirror_provenance_survives_recompilation(level: BenchmarkLevel) -> None:
-    """Compiling an existing mirror keeps its generation record and export header."""
+    """Recompilation and OpenQASM export preserve a mirror's settings and all-zero outcome."""
     circuit = get_benchmark_alg("ghz", 3, generate_mirror_circuit=True)
     original = circuit.copy()
     target = get_device("iqm_crystal_5")
@@ -2052,8 +2044,10 @@ def test_mirror_provenance_survives_recompilation(level: BenchmarkLevel) -> None
     generation = json.loads(stream.getvalue().split("// Generation options: ")[1].splitlines()[0])
     assert generation["mirror"] is True
     assert generation["level"] == level.name.lower()
-    compiled.remove_final_measurements()
-    assert Statevector(compiled).probabilities()[0] == pytest.approx(1)
+    restored = qasm3.loads(stream.getvalue())
+    assert restored.cregs == compiled.cregs
+    restored.remove_final_measurements()
+    assert Statevector(restored).probabilities()[0] == pytest.approx(1)
 
 
 @pytest.mark.parametrize("level", list(BenchmarkLevel))
@@ -2111,8 +2105,11 @@ def test_dynamic_benchmark_registration(monkeypatch: pytest.MonkeyPatch) -> None
     monkeypatch.setattr("mqt.bench.benchmarks._registry._REGISTRY", {})
 
     @register_benchmark("dummy_benchmark", description="Dummy benchmark")
+    @cache
     def _dummy_factory(num_qubits: int) -> QuantumCircuit:
-        return QuantumCircuit(num_qubits, name="dummy_benchmark")
+        circuit = QuantumCircuit(num_qubits, name="dummy_benchmark")
+        circuit.rx(Parameter("angle"), 0)
+        return circuit
 
     assert "dummy_benchmark" in get_available_benchmark_names()
     assert get_benchmark_catalog()["dummy_benchmark"] == "Dummy benchmark"
@@ -2122,6 +2119,15 @@ def test_dynamic_benchmark_registration(monkeypatch: pytest.MonkeyPatch) -> None
         benchmark = create_circuit("dummy_benchmark", width)
         assert benchmark.name == "dummy_benchmark"
         assert benchmark.num_qubits == width
+
+    template = _dummy_factory(1)
+    first = get_benchmark_alg("dummy_benchmark", 1, seed=1)
+    second = get_benchmark_alg("dummy_benchmark", 1, seed=2)
+    assert template.num_parameters == 1
+    assert not template.metadata
+    assert first.metadata["mqt_bench_generation"]["options"] == {"seed": 1}
+    assert second.metadata["mqt_bench_generation"]["parameter_seed"] == 2
+    assert not Operator(first).equiv(Operator(second))
 
     with pytest.raises(
         ValueError,

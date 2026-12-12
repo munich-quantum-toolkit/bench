@@ -61,16 +61,17 @@ mqt-bench --list-targets
 ```
 
 Use `--seed` to reproduce random parameters and the choices of factories that
-accept a seed. Pass factory options through `--benchmark-options` as a JSON
-object:
+accept a seed. Pass factory options to `--benchmark-options` as a JSON object.
+Write boolean values as `true` or `false` without quotes.
 
 ```shell
 mqt-bench --level alg --algorithm graphstate --num-qubits 6 --seed 42
 mqt-bench --level alg --algorithm qwalk --num-qubits 3 --benchmark-options '{"depth": 5, "for_loop": true}'
 ```
 
-The Python API accepts the same options as keyword arguments. With
-`random_parameters=True`, `seed` also controls the numeric values assigned to
+In Python, pass factory options as keyword arguments. Use the Python API for
+`state_preparation` and `coin_state_preparation`, which take a `QuantumCircuit`.
+With `random_parameters=True`, `seed` also controls the values assigned to
 symbolic parameters. Omitting `seed` preserves each factory's default.
 
 OpenQASM is printed to stdout by default. For example, generate a five-qubit
