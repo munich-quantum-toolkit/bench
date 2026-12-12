@@ -16,6 +16,7 @@ import json
 import random
 import re
 from enum import StrEnum
+from functools import cache
 from importlib import metadata
 from typing import TYPE_CHECKING, Any, Literal, NoReturn, cast
 
@@ -2088,8 +2089,11 @@ def test_dynamic_benchmark_registration(monkeypatch: pytest.MonkeyPatch) -> None
     monkeypatch.setattr("mqt.bench.benchmarks._registry._REGISTRY", {})
 
     @register_benchmark("dummy_benchmark", description="Dummy benchmark")
+    @cache
     def _dummy_factory(num_qubits: int) -> QuantumCircuit:
-        return QuantumCircuit(num_qubits, name="dummy_benchmark")
+        circuit = QuantumCircuit(num_qubits, name="dummy_benchmark")
+        circuit.rx(Parameter("angle"), 0)
+        return circuit
 
     assert "dummy_benchmark" in get_available_benchmark_names()
     assert get_benchmark_catalog()["dummy_benchmark"] == "Dummy benchmark"
@@ -2099,6 +2103,15 @@ def test_dynamic_benchmark_registration(monkeypatch: pytest.MonkeyPatch) -> None
         benchmark = create_circuit("dummy_benchmark", width)
         assert benchmark.name == "dummy_benchmark"
         assert benchmark.num_qubits == width
+
+    template = _dummy_factory(1)
+    first = get_benchmark_alg("dummy_benchmark", 1, seed=1)
+    second = get_benchmark_alg("dummy_benchmark", 1, seed=2)
+    assert template.num_parameters == 1
+    assert not template.metadata
+    assert first.metadata["mqt_bench_generation"]["options"] == {"seed": 1}
+    assert second.metadata["mqt_bench_generation"]["parameter_seed"] == 2
+    assert not Operator(first).equiv(Operator(second))
 
     with pytest.raises(
         ValueError,
