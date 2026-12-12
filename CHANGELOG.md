@@ -26,6 +26,12 @@ that minor releases may include breaking changes.
 
 ### Fixed
 
+- 🐛 Preserve loop jumps when compiling for IBM Heron and Nighthawk devices
+  ([#1212]) ([**@simon1hofmann**])
+- 🐛 Keep cached custom circuits and their metadata intact across benchmark
+  calls ([#1211]) ([**@simon1hofmann**])
+- 🐛 Allow MQT Core to compile mirrors with no active qubits ([#1211])
+  ([**@simon1hofmann**])
 - 🐛 Use the Z feature map for one-qubit QNN circuits and the ZZ feature map for
   wider circuits ([#1210], [#1173]) ([**@simon1hofmann**],
   [**@witold-andelie**])
@@ -323,6 +329,8 @@ _📚 Refer to the [GitHub Release Notes] for previous changelogs._
 
 <!-- PR links (sorted by PR number in descending order) -->
 
+[#1212]: https://github.com/munich-quantum-toolkit/bench/pull/1212
+[#1211]: https://github.com/munich-quantum-toolkit/bench/pull/1211
 [#1210]: https://github.com/munich-quantum-toolkit/bench/pull/1210
 [#1199]: https://github.com/munich-quantum-toolkit/bench/pull/1199
 [#1191]: https://github.com/munich-quantum-toolkit/bench/pull/1191

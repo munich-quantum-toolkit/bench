@@ -164,19 +164,21 @@ def _create_mirror_circuit(target_qc: QuantumCircuit, *, pass_manager: PassManag
     dag = target_qc.to_dag()
     idle_qubits = set(dag.idle_wires())
     active_qubits = [index for index, qubit in enumerate(target_qc.qubits) if qubit not in idle_qubits]
-    target_qc.barrier(active_qubits)
+    if active_qubits:
+        target_qc.barrier(active_qubits)
 
     if pass_manager is not None:
         qc_inv = pass_manager.run(qc_inv)
     target_qc.compose(qc_inv, inplace=True)
-    target_qc.barrier(active_qubits)
-    name = "meas"
-    existing_names = {register.name for register in target_qc.cregs}
-    while name in existing_names:
-        name += "_"
-    new_creg = ClassicalRegister(len(active_qubits), name)
-    target_qc.add_register(new_creg)
-    target_qc.measure(active_qubits, new_creg)
+    if active_qubits:
+        target_qc.barrier(active_qubits)
+        name = "meas"
+        existing_names = {register.name for register in target_qc.cregs}
+        while name in existing_names:
+            name += "_"
+        new_creg = ClassicalRegister(len(active_qubits), name)
+        target_qc.add_register(new_creg)
+        target_qc.measure(active_qubits, new_creg)
 
     target_qc.name = f"{target_qc.name}_mirror"
 
@@ -289,7 +291,7 @@ def get_benchmark_alg(
         raise ValueError(msg)
 
     qc, generation = _get_circuit(benchmark, circuit_size, random_parameters, **kwargs)
-    if qc is benchmark or generate_mirror_circuit:
+    if qc is benchmark:
         qc = qc.copy()
     _record_generation(qc, BenchmarkLevel.ALG, generation, mirror=generate_mirror_circuit, encoding=encoding)
     if generate_mirror_circuit:

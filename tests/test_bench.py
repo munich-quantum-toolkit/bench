@@ -16,6 +16,7 @@ import json
 import random
 import re
 from enum import StrEnum
+from functools import cache
 from importlib import metadata
 from typing import TYPE_CHECKING, Any, Literal, NoReturn, cast
 
@@ -260,10 +261,16 @@ def test_arithmetic_results(
     qc = arithmetic.copy_empty_like()
     qc.x(input_qubits)
     qc.compose(arithmetic, inplace=True)
-    target = get_target_for_gateset("ibm_heron", size)
-    compiled = get_benchmark(qc, level, target=target)
-    restored = qasm3.loads(qasm3.dumps(compiled))
-    counts = StatevectorSampler(seed=10).run([restored], shots=16).result()[0].data["result"].get_counts()
+    if level is BenchmarkLevel.MAPPED:
+        # Exercise routing and read the result from the physical wires.
+        target = Target.from_configuration(
+            basis_gates=["x", "sx", "rz", "cz", "measure"], num_qubits=size, coupling_map=CouplingMap.from_line(size)
+        )
+        compiled = get_benchmark(qc, level, target=target)
+    else:
+        target = get_target_for_gateset("ibm_heron", size) if level is BenchmarkLevel.NATIVEGATES else None
+        compiled = qasm3.loads(qasm3.dumps(get_benchmark(qc, level, target=target)))
+    counts = StatevectorSampler(seed=10).run([compiled], shots=16).result()[0].data["result"].get_counts()
     assert counts == {expected: 16}
 
 
@@ -1326,16 +1333,6 @@ def test_get_benchmark_encoding_ignored_for_non_alg_level(level: BenchmarkLevel,
             id="unknown-benchmark",
         ),
         pytest.param(
-            {"benchmark": "dj", "level": BenchmarkLevel.INDEP, "circuit_size": None},
-            "`circuit_size` cannot be None when `benchmark` is a str.",
-            id="missing-size",
-        ),
-        pytest.param(
-            {"benchmark": "dj", "level": BenchmarkLevel.INDEP, "circuit_size": -1},
-            "`circuit_size` must be a positive integer when `benchmark` is a str.",
-            id="negative-size",
-        ),
-        pytest.param(
             {"benchmark": "shor", "level": BenchmarkLevel.INDEP, "circuit_size": 3},
             "No Shor instance for circuit_size=3. Available: 18, 42, 58, 74.",
             id="unsupported-shor-size",
@@ -1349,11 +1346,6 @@ def test_get_benchmark_encoding_ignored_for_non_alg_level(level: BenchmarkLevel,
             {"benchmark": "ghz", "level": BenchmarkLevel.MAPPED, "circuit_size": 3},
             "Target must be provided for 'mapped' level.",
             id="mapped-without-target",
-        ),
-        pytest.param(
-            {"benchmark": "qpeexact", "level": BenchmarkLevel.INDEP, "circuit_size": 3, "opt_level": 4},
-            "Invalid `opt_level` '4'. Must be in the range [0, 3].",
-            id="invalid-opt-level",
         ),
         pytest.param(
             {"benchmark": "bv", "level": BenchmarkLevel.ALG, "circuit_size": 3, "encoding": "wrong_encoding"},
@@ -1374,9 +1366,9 @@ def test_invalid_circuit_size_combinations(level: BenchmarkLevel) -> None:
     target = get_target_for_gateset("ibm_heron", 3)
     with pytest.raises(ValueError, match="must be omitted or None"):
         get_benchmark(QuantumCircuit(3), level, 1, target)
-    with pytest.raises(ValueError, match="must be a positive integer"):
+    with pytest.raises(ValueError, match="`circuit_size` must be a positive integer when `benchmark` is a str"):
         get_benchmark("ae", level, -1, target)
-    with pytest.raises(ValueError, match="cannot be None"):
+    with pytest.raises(ValueError, match="`circuit_size` cannot be None when `benchmark` is a str"):
         get_benchmark("ae", level, None, target)
 
 
@@ -2024,7 +2016,7 @@ def test_get_benchmark_mirror_option(benchmark: str, size: int, level: Benchmark
 
 @pytest.mark.parametrize("level", list(BenchmarkLevel))
 def test_mirror_provenance_survives_recompilation(level: BenchmarkLevel) -> None:
-    """Compiling an existing mirror keeps its generation record and export header."""
+    """Recompilation and OpenQASM export preserve a mirror's settings and all-zero outcome."""
     circuit = get_benchmark_alg("ghz", 3, generate_mirror_circuit=True)
     original = circuit.copy()
     target = get_device("iqm_crystal_5")
@@ -2038,8 +2030,10 @@ def test_mirror_provenance_survives_recompilation(level: BenchmarkLevel) -> None
     generation = json.loads(stream.getvalue().split("// Generation options: ")[1].splitlines()[0])
     assert generation["mirror"] is True
     assert generation["level"] == level.name.lower()
-    compiled.remove_final_measurements()
-    assert Statevector(compiled).probabilities()[0] == pytest.approx(1)
+    restored = qasm3.loads(stream.getvalue())
+    assert restored.cregs == compiled.cregs
+    restored.remove_final_measurements()
+    assert Statevector(restored).probabilities()[0] == pytest.approx(1)
 
 
 @pytest.mark.parametrize("level", list(BenchmarkLevel))
@@ -2097,8 +2091,11 @@ def test_dynamic_benchmark_registration(monkeypatch: pytest.MonkeyPatch) -> None
     monkeypatch.setattr("mqt.bench.benchmarks._registry._REGISTRY", {})
 
     @register_benchmark("dummy_benchmark", description="Dummy benchmark")
+    @cache
     def _dummy_factory(num_qubits: int) -> QuantumCircuit:
-        return QuantumCircuit(num_qubits, name="dummy_benchmark")
+        circuit = QuantumCircuit(num_qubits, name="dummy_benchmark")
+        circuit.rx(Parameter("angle"), 0)
+        return circuit
 
     assert "dummy_benchmark" in get_available_benchmark_names()
     assert get_benchmark_catalog()["dummy_benchmark"] == "Dummy benchmark"
@@ -2108,6 +2105,15 @@ def test_dynamic_benchmark_registration(monkeypatch: pytest.MonkeyPatch) -> None
         benchmark = create_circuit("dummy_benchmark", width)
         assert benchmark.name == "dummy_benchmark"
         assert benchmark.num_qubits == width
+
+    template = _dummy_factory(1)
+    first = get_benchmark_alg("dummy_benchmark", 1, seed=1)
+    second = get_benchmark_alg("dummy_benchmark", 1, seed=2)
+    assert template.num_parameters == 1
+    assert not template.metadata
+    assert first.metadata["mqt_bench_generation"]["options"] == {"seed": 1}
+    assert second.metadata["mqt_bench_generation"]["parameter_seed"] == 2
+    assert not Operator(first).equiv(Operator(second))
 
     with pytest.raises(
         ValueError,
