@@ -12,6 +12,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from qiskit.circuit import BreakLoopOp, ContinueLoopOp
 from qiskit.providers.fake_provider import GenericBackendV2
 from qiskit.transpiler import CouplingMap
 
@@ -23,6 +24,13 @@ if TYPE_CHECKING:
     from qiskit.transpiler import Target
 
 DEFAULT_SEED = 42
+
+
+def _add_loop_jumps(target: Target) -> None:
+    """GenericBackendV2 can register loop jumps as 'break' and 'continue'."""
+    for name, operation in (("break_loop", BreakLoopOp), ("continue_loop", ContinueLoopOp)):
+        if name not in target.operation_names:
+            target.add_instruction(operation, name=name)
 
 
 @register_device("ibm_nighthawk_120")
@@ -39,6 +47,7 @@ def get_ibm_nighthawk_120() -> Target:
         seed=DEFAULT_SEED,
         control_flow=True,
     ).target
+    _add_loop_jumps(target)
     target.description = "ibm_nighthawk_120"
     return target
 
@@ -409,6 +418,7 @@ def get_ibm_heron_156() -> Target:
         control_flow=True,
     )
     target = backend.target
+    _add_loop_jumps(target)
     target.description = "ibm_heron_156"
     return target
 
