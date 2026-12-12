@@ -509,7 +509,7 @@ def test_for_loop_option(benchmark_name: str, num_qubits: int, expected_iteratio
 @pytest.mark.parametrize(("num_qubits", "fmt"), [(4, OutputFormat.QASM2), (40, OutputFormat.QASM3)])
 def test_ae_export(num_qubits: int, fmt: OutputFormat) -> None:
     """Amplitude estimation exports at the algorithm level, including wide evaluation registers."""
-    circuit = get_benchmark_alg("ae", num_qubits)
+    circuit = get_benchmark_alg("ae", num_qubits, probability=0.5 if num_qubits == 4 else 0.2)
     stream = io.StringIO()
     write_circuit(circuit, stream, BenchmarkLevel.ALG, fmt)
     restored = (
@@ -518,6 +518,22 @@ def test_ae_export(num_qubits: int, fmt: OutputFormat) -> None:
         else qasm3.loads(stream.getvalue())
     )
     assert restored.count_ops()["measure"] == num_qubits
+    if num_qubits == 4:
+        restored.remove_final_measurements()
+        # Phases 1/4 and 3/4, with the most significant bit on qubit zero.
+        np.testing.assert_allclose(
+            Statevector(restored).probabilities([0, 1, 2]), [0, 0, 0.5, 0.5, 0, 0, 0, 0], atol=1e-14
+        )
+
+
+@pytest.mark.parametrize(("probability", "cosine", "sine"), [(1.0, 1.0, 0.0), (0.25, -0.5, -np.sqrt(3) / 2)])
+def test_ae_wide_power(probability: float, cosine: float, sine: float) -> None:
+    """The last controlled power must retain its phase relative to the inactive branch."""
+    circuit = get_benchmark_alg("ae", 60, probability=probability)
+    # For p = 1/4 the half-angle is 2**58 * pi/3, equivalent to -2*pi/3.
+    power = next(inst.operation for inst in circuit if inst.qubits == tuple(circuit.qubits[-2:]))
+    state = Statevector.from_label("0+").evolve(power)
+    np.testing.assert_allclose(state.data, np.array([1, cosine, 0, sine]) / np.sqrt(2), atol=1e-14)
 
 
 @pytest.mark.parametrize("exact", [True, False])
