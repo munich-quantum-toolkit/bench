@@ -188,9 +188,9 @@ def test_qaoa(num_qubits: int, repetitions: int, edges: list[tuple[int, int]]) -
     qc = create_circuit("qaoa", num_qubits, repetitions=repetitions, seed=10)
     cost_edges = [tuple(qc.find_bit(q).index for q in inst.qubits) for inst in qc if inst.operation.name == "rzz"]
     assert cost_edges == edges * repetitions
-    assert qc.count_ops()["h"] == num_qubits
-    assert qc.count_ops().get("rx", 0) == repetitions * num_qubits
-    assert qc.count_ops()["measure"] == num_qubits
+    counts = qc.count_ops()
+    assert counts["h"] == counts["measure"] == num_qubits
+    assert counts.get("rx", 0) == repetitions * num_qubits
 
 
 @pytest.mark.parametrize(

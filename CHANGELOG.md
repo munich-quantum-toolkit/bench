@@ -26,16 +26,15 @@ that minor releases may include breaking changes.
 
 ### Fixed
 
-- 🐛 Preserve the Z feature map for one-qubit QNN circuits ([#1210])
-  ([**@simon1hofmann**])
+- 🐛 Use the Z feature map for one-qubit QNN circuits and the ZZ feature map for
+  wider circuits ([#1210], [#1173]) ([**@simon1hofmann**],
+  [**@witold-andelie**])
 - 🐛 Preserve physical qubit placement when mirroring Qiskit-mapped circuits
   ([#1167]) ([**@simon1hofmann**])
 - 🐛 Export amplitude-estimation circuits to OpenQASM and avoid numerical
   failures when constructing larger instances ([#1165]) ([**@simon1hofmann**])
 - 🐛 Fix the iteration count calculation for wide structured Grover circuits
   ([#1165]) ([**@simon1hofmann**])
-- 🐛 Build the QNN benchmark with the ZZ feature map instead of the Z feature
-  map ([#1173]) ([**@witold-andelie**])
 - 🐛 Reject custom benchmark, gate-set, and device names that match built-ins
   regardless of import order ([#1168]) ([**@simon1hofmann**])
 
