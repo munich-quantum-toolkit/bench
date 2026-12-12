@@ -17,6 +17,12 @@ This release removes the attributes for querying the version of the Python
 package, `mqt.bench.__version__` and `mqt.bench.__version_tuple__`. Use
 `importlib.metadata.version("mqt-bench")` to query the installed version.
 
+### QNN feature map
+
+For two or more input features, `qnn` now uses a ZZ feature map. Regenerate
+these circuits and their reference results to include the pairwise interactions.
+The one-qubit circuit keeps the Z feature map.
+
 ## [2.4.0]
 
 ### Dependencies

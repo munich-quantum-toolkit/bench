@@ -14,6 +14,8 @@ that minor releases may include breaking changes.
 
 ### Changed
 
+- ⚡ Skip graph construction for QAOA circuits with zero layers ([#1210])
+  ([**@simon1hofmann**])
 - ⚡ Speed up circuit generation for repeated quantum walk steps and mirror
   circuits ([#1199]) ([**@simon1hofmann**])
 - ⚡ Speed up QAOA circuit construction by batching gates in each layer
@@ -24,6 +26,8 @@ that minor releases may include breaking changes.
 
 ### Fixed
 
+- 🐛 Preserve the Z feature map for one-qubit QNN circuits ([#1210])
+  ([**@simon1hofmann**])
 - 🐛 Preserve physical qubit placement when mirroring Qiskit-mapped circuits
   ([#1167]) ([**@simon1hofmann**])
 - 🐛 Export amplitude-estimation circuits to OpenQASM and avoid numerical
@@ -320,6 +324,7 @@ _📚 Refer to the [GitHub Release Notes] for previous changelogs._
 
 <!-- PR links (sorted by PR number in descending order) -->
 
+[#1210]: https://github.com/munich-quantum-toolkit/bench/pull/1210
 [#1199]: https://github.com/munich-quantum-toolkit/bench/pull/1199
 [#1191]: https://github.com/munich-quantum-toolkit/bench/pull/1191
 [#1179]: https://github.com/munich-quantum-toolkit/bench/pull/1179
