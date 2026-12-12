@@ -11,13 +11,6 @@ of changes including minor and patch releases, please refer to the
 MQT Bench requires Python 3.11.5 or newer. If you use Python 3.11.0–3.11.4,
 upgrade Python before updating MQT Bench.
 
-### CLI benchmark options
-
-In `--benchmark-options`, pass `balanced`, `dynamic`, `exact`, and `for_loop` as
-JSON booleans. For example, change `{"for_loop": "false"}` to
-`{"for_loop": false}` to disable the loop. MQT Bench now rejects strings and
-numbers for these options.
-
 ### Python version queries
 
 This release removes the attributes for querying the version of the Python

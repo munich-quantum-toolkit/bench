@@ -1753,16 +1753,11 @@ def test_write_circuit_qasm(tmp_path: Path, fmt: OutputFormat) -> None:
     write_circuit(qc, out, BenchmarkLevel.NATIVEGATES, fmt=fmt, target=target)
     assert out.stat().st_mode == mode
 
-    text = out.read_text().splitlines()
-    # header lines at top
-    assert text[0].startswith("// Benchmark created by MQT Bench on")
-    assert "// SPDX-License-Identifier: MIT" in text
-    assert "// Compiler 1.0" in text
-    assert "// Build 42" in text
-    # QASM body present
-    assert any(line.startswith("h ") for line in text), "H gate should appear"
-    assert any(line.startswith("cx ") for line in text), "CX gate should appear"
-    restored = (qasm2 if fmt is OutputFormat.QASM2 else qasm3).loads(out.read_text())
+    text = out.read_text()
+    assert text.startswith("// Benchmark created by MQT Bench on")
+    assert "// SPDX-License-Identifier: MIT\n" in text
+    assert "// Compiler: Custom\n// Compiler 1.0\n// Build 42\n" in text
+    restored = (qasm2 if fmt is OutputFormat.QASM2 else qasm3).loads(text)
     assert Operator(restored).equiv(Operator(qc))
 
 

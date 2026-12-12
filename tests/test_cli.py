@@ -134,9 +134,9 @@ def test_cli_parameter_binding(flag: str, script_runner: ScriptRunner) -> None:
 
 def test_cli_benchmark_options(script_runner: ScriptRunner) -> None:
     """Forward JSON options to the selected benchmark."""
-    ret = _generate(script_runner, "alg", "qwalk", 3, "--benchmark-options", '{"depth": 0, "for_loop": false}')
+    ret = _generate(script_runner, "alg", "qwalk", 3, "--benchmark-options", '{"depth": 2, "for_loop": true}')
     assert ret.success
-    assert dumps(create_circuit("qwalk", 3, depth=0)) in ret.stdout
+    assert dumps(create_circuit("qwalk", 3, depth=2, for_loop=True)) in ret.stdout
 
 
 @pytest.mark.parametrize(
