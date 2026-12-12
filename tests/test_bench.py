@@ -1730,8 +1730,9 @@ def test_generate_header_pkg_not_installed(monkeypatch: pytest.MonkeyPatch) -> N
 
 @pytest.mark.parametrize("fmt", [OutputFormat.QASM2, OutputFormat.QASM3])
 def test_write_circuit_qasm(tmp_path: Path, fmt: OutputFormat) -> None:
-    """Export multiline target descriptions and preserve existing file permissions."""
+    """Keep multiline metadata in comments and preserve existing file permissions."""
     qc = QuantumCircuit(2)
+    qc.metadata["mqt_bench_compiler"] = {"name": "Custom\nCompiler", "version": "1.0\r\nBuild 42"}
     qc.h(0)
     qc.cx(0, 1)
     target = get_target_for_gateset("clifford+t+rotations", 2)
@@ -1744,14 +1745,11 @@ def test_write_circuit_qasm(tmp_path: Path, fmt: OutputFormat) -> None:
     write_circuit(qc, out, BenchmarkLevel.NATIVEGATES, fmt=fmt, target=target)
     assert out.stat().st_mode == mode
 
-    text = out.read_text().splitlines()
-    # header lines at top
-    assert text[0].startswith("// Benchmark created by MQT Bench on")
-    assert "// SPDX-License-Identifier: MIT" in text
-    # QASM body present
-    assert any(line.startswith("h ") for line in text), "H gate should appear"
-    assert any(line.startswith("cx ") for line in text), "CX gate should appear"
-    restored = (qasm2 if fmt is OutputFormat.QASM2 else qasm3).loads(out.read_text())
+    text = out.read_text()
+    assert text.startswith("// Benchmark created by MQT Bench on")
+    assert "// SPDX-License-Identifier: MIT\n" in text
+    assert "// Compiler: Custom\n// Compiler 1.0\n// Build 42\n" in text
+    restored = (qasm2 if fmt is OutputFormat.QASM2 else qasm3).loads(text)
     assert Operator(restored).equiv(Operator(qc))
 
 

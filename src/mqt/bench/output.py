@@ -206,7 +206,8 @@ def write_circuit(
         )
         compiler_info = circuit_metadata.get("mqt_bench_compiler")
         if compiler_info is not None:
-            header += f"// Compiler: {compiler_info['name']} {compiler_info['version']}\n"
+            compiler = f"Compiler: {compiler_info['name']} {compiler_info['version']}"
+            header += "".join(f"// {line}\n" for line in compiler.splitlines())
             if "options" in compiler_info:
                 header += f"// Compiler options: {json.dumps(compiler_info['options'], sort_keys=True)}\n"
             header += "\n"

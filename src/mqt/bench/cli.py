@@ -36,6 +36,13 @@ def _benchmark_options(text: str) -> dict[str, object]:
     if not isinstance(options, dict):
         msg = "Benchmark options must be a JSON object."
         raise argparse.ArgumentTypeError(msg)
+    for name, value in options.items():
+        if name in {"balanced", "dynamic", "exact", "for_loop"} and not isinstance(value, bool):
+            msg = f"{name} must be a JSON boolean (true or false)."
+            raise argparse.ArgumentTypeError(msg)
+        if name in {"state_preparation", "coin_state_preparation"} and value is not None:
+            msg = f"{name} requires the Python API to pass a QuantumCircuit."
+            raise argparse.ArgumentTypeError(msg)
     return options
 
 
@@ -145,6 +152,8 @@ def main() -> None:
     ]
     if missing:
         parser.error(f"the following arguments are required: {', '.join(missing)}")
+    if args.num_qubits <= 0:
+        parser.error("--num-qubits must be a positive integer.")
     level = BenchmarkLevel[args.level.upper()]
     if level in (BenchmarkLevel.NATIVEGATES, BenchmarkLevel.MAPPED) and not args.target:
         parser.error(f"--target is required when --level is '{args.level}'.")
@@ -191,7 +200,7 @@ def main() -> None:
             random_parameters=args.random_parameters,
             **options,
         )
-    except (ValueError, TypeError, KeyError, QiskitError) as exc:
+    except (ValueError, TypeError, KeyError, OverflowError, QiskitError) as exc:
         parser.error(str(exc))
     except RuntimeError as exc:
         if args.compiler != "mqt":
