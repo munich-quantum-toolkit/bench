@@ -24,6 +24,8 @@ that minor releases may include breaking changes.
 
 ### Fixed
 
+- 🐛 Preserve loop jumps when compiling for IBM Heron and Nighthawk devices
+  ([#1212]) ([**@simon1hofmann**])
 - 🐛 Preserve physical qubit placement when mirroring Qiskit-mapped circuits
   ([#1167]) ([**@simon1hofmann**])
 - 🐛 Export amplitude-estimation circuits to OpenQASM and avoid numerical
@@ -320,6 +322,7 @@ _📚 Refer to the [GitHub Release Notes] for previous changelogs._
 
 <!-- PR links (sorted by PR number in descending order) -->
 
+[#1212]: https://github.com/munich-quantum-toolkit/bench/pull/1212
 [#1199]: https://github.com/munich-quantum-toolkit/bench/pull/1199
 [#1191]: https://github.com/munich-quantum-toolkit/bench/pull/1191
 [#1179]: https://github.com/munich-quantum-toolkit/bench/pull/1179

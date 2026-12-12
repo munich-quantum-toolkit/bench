@@ -541,6 +541,24 @@ def test_native_aliases_preserve_angle_bounds(level: BenchmarkLevel, gateset: st
     np.testing.assert_allclose(Operator.from_circuit(result).data, Operator(circuit).data, atol=1e-12)
 
 
+@pytest.mark.parametrize("device", ["ibm_heron_156", "ibm_heron_156_fractional", "ibm_nighthawk_120"])
+def test_ibm_device_loop_jumps(device: str) -> None:
+    """Mapping to an IBM device preserves both branches of a loop decision."""
+    circuit = QuantumCircuit(2, 1)
+    with circuit.for_loop(range(2), loop_parameter=None, body=None, qubits=None, clbits=None, label=None):
+        circuit.h(0)
+        circuit.cx(0, 1)
+        circuit.measure(1, 0)
+        with circuit.if_test((circuit.clbits[0], 1)) as otherwise:
+            circuit.break_loop()
+        with otherwise:
+            circuit.continue_loop()
+
+    mapped = get_benchmark(circuit, BenchmarkLevel.MAPPED, target=get_device(device))
+    counts = mapped.to_dag().count_ops(recurse=True)
+    assert counts["break_loop"] == counts["continue_loop"] == 1
+
+
 def test_fractional_heron_device() -> None:
     """Fractional gates share the Heron sites and couplings."""
     target = get_device("ibm_heron_156_fractional")
