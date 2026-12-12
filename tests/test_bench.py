@@ -2013,7 +2013,7 @@ def test_get_benchmark_mirror_option(benchmark: str, size: int, level: Benchmark
 
 @pytest.mark.parametrize("level", list(BenchmarkLevel))
 def test_mirror_provenance_survives_recompilation(level: BenchmarkLevel) -> None:
-    """Compiling an existing mirror keeps its generation record and export header."""
+    """Recompilation and OpenQASM export preserve a mirror's settings and all-zero outcome."""
     circuit = get_benchmark_alg("ghz", 3, generate_mirror_circuit=True)
     original = circuit.copy()
     target = get_device("iqm_crystal_5")
@@ -2027,8 +2027,10 @@ def test_mirror_provenance_survives_recompilation(level: BenchmarkLevel) -> None
     generation = json.loads(stream.getvalue().split("// Generation options: ")[1].splitlines()[0])
     assert generation["mirror"] is True
     assert generation["level"] == level.name.lower()
-    compiled.remove_final_measurements()
-    assert Statevector(compiled).probabilities()[0] == pytest.approx(1)
+    restored = qasm3.loads(stream.getvalue())
+    assert restored.cregs == compiled.cregs
+    restored.remove_final_measurements()
+    assert Statevector(restored).probabilities()[0] == pytest.approx(1)
 
 
 @pytest.mark.parametrize("level", list(BenchmarkLevel))
