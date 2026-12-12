@@ -14,6 +14,8 @@ that minor releases may include breaking changes.
 
 ### Changed
 
+- ⚡ Skip graph construction for QAOA circuits with zero layers ([#1210])
+  ([**@simon1hofmann**])
 - ⚡ Speed up circuit generation for repeated quantum walk steps and mirror
   circuits ([#1199]) ([**@simon1hofmann**])
 - ⚡ Speed up QAOA circuit construction by batching gates in each layer
@@ -34,14 +36,15 @@ that minor releases may include breaking changes.
   calls ([#1211]) ([**@simon1hofmann**])
 - 🐛 Allow MQT Core to compile mirrors with no active qubits ([#1211])
   ([**@simon1hofmann**])
+- 🐛 Use the Z feature map for one-qubit QNN circuits and the ZZ feature map for
+  wider circuits ([#1210], [#1173]) ([**@simon1hofmann**],
+  [**@witold-andelie**])
 - 🐛 Preserve physical qubit placement when mirroring Qiskit-mapped circuits
   ([#1167]) ([**@simon1hofmann**])
 - 🐛 Export amplitude-estimation circuits to OpenQASM and avoid numerical
   failures when constructing larger instances ([#1165]) ([**@simon1hofmann**])
 - 🐛 Fix the iteration count calculation for wide structured Grover circuits
   ([#1165]) ([**@simon1hofmann**])
-- 🐛 Build the QNN benchmark with the ZZ feature map instead of the Z feature
-  map ([#1173]) ([**@witold-andelie**])
 - 🐛 Reject custom benchmark, gate-set, and device names that match built-ins
   regardless of import order ([#1168]) ([**@simon1hofmann**])
 
@@ -333,6 +336,7 @@ _📚 Refer to the [GitHub Release Notes] for previous changelogs._
 [#1213]: https://github.com/munich-quantum-toolkit/bench/pull/1213
 [#1212]: https://github.com/munich-quantum-toolkit/bench/pull/1212
 [#1211]: https://github.com/munich-quantum-toolkit/bench/pull/1211
+[#1210]: https://github.com/munich-quantum-toolkit/bench/pull/1210
 [#1199]: https://github.com/munich-quantum-toolkit/bench/pull/1199
 [#1191]: https://github.com/munich-quantum-toolkit/bench/pull/1191
 [#1179]: https://github.com/munich-quantum-toolkit/bench/pull/1179

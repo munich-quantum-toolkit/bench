@@ -33,18 +33,19 @@ def create_circuit(num_qubits: int, repetitions: int = 2, seed: int = 10) -> Qua
         raise ValueError(msg)
 
     rng = np.random.default_rng(seed)
-    adjacency_matrix = rng.integers(0, 2, size=(num_qubits, num_qubits))
-    edge_starts, edge_ends = (indices.tolist() for indices in np.triu(adjacency_matrix, 1).nonzero())
-
-    gamma_values = ParameterVector("g", repetitions)
-    beta_values = ParameterVector("b", repetitions)
-
     qc = QuantumCircuit(num_qubits, name="qaoa")
     qc.h(range(num_qubits))
-    for layer in range(repetitions):
-        if edge_starts:
-            qc.rzz(2 * gamma_values[layer], edge_starts, edge_ends)
-        qc.rx(2 * beta_values[layer], range(num_qubits))
+
+    layers = range(repetitions)
+    if layers:
+        adjacency_matrix = rng.integers(0, 2, size=(num_qubits, num_qubits))
+        edge_starts, edge_ends = (indices.tolist() for indices in np.triu(adjacency_matrix, 1).nonzero())
+        gamma_values = ParameterVector("g", repetitions)
+        beta_values = ParameterVector("b", repetitions)
+        for layer in layers:
+            if edge_starts:
+                qc.rzz(2 * gamma_values[layer], edge_starts, edge_ends)
+            qc.rx(2 * beta_values[layer], range(num_qubits))
 
     qc.measure_all()
     return qc

@@ -47,6 +47,7 @@ from qiskit.circuit.library import (
     YGate,
     ZGate,
     real_amplitudes,
+    z_feature_map,
     zz_feature_map,
 )
 from qiskit.compiler import transpile
@@ -182,14 +183,15 @@ def test_quantumcircuit_levels(benchmark_name: str) -> None:
             assert res_mapped
 
 
-@pytest.mark.parametrize(("num_qubits", "edges"), [(1, []), (3, [(0, 1), (1, 2)])])
-def test_qaoa(num_qubits: int, edges: list[tuple[int, int]]) -> None:
+@pytest.mark.parametrize(("num_qubits", "repetitions", "edges"), [(1, 2, []), (3, 0, []), (3, 2, [(0, 1), (1, 2)])])
+def test_qaoa(num_qubits: int, repetitions: int, edges: list[tuple[int, int]]) -> None:
     """Each QAOA layer applies a cost rotation per edge and a mixer rotation per vertex."""
-    qc = create_circuit("qaoa", num_qubits, seed=10)
+    qc = create_circuit("qaoa", num_qubits, repetitions=repetitions, seed=10)
     cost_edges = [tuple(qc.find_bit(q).index for q in inst.qubits) for inst in qc if inst.operation.name == "rzz"]
-    assert cost_edges == edges * 2
-    assert qc.count_ops()["rx"] == 2 * num_qubits
-    assert qc.count_ops()["measure"] == num_qubits
+    assert cost_edges == edges * repetitions
+    counts = qc.count_ops()
+    assert counts["h"] == counts["measure"] == num_qubits
+    assert counts.get("rx", 0) == repetitions * num_qubits
 
 
 @pytest.mark.parametrize(
@@ -922,10 +924,10 @@ def test_dj_constant_oracle() -> None:
     assert Statevector(qc).probabilities([0, 1, 2, 3])[0] == pytest.approx(1)
 
 
-def test_qnn_uses_zz_feature_map() -> None:
-    """The QNN benchmark encodes its input with the ZZ feature map before the real-amplitudes ansatz."""
-    num_qubits = 3
-    expected = zz_feature_map(feature_dimension=num_qubits)
+@pytest.mark.parametrize("num_qubits", [1, 2, 3])
+def test_qnn_feature_map(num_qubits: int) -> None:
+    """The QNN feature map includes ZZ terms when the input has at least two features."""
+    expected = z_feature_map(1) if num_qubits == 1 else zz_feature_map(feature_dimension=num_qubits)
     expected.compose(real_amplitudes(num_qubits=num_qubits, reps=1), inplace=True)
     circuit = get_benchmark_alg("qnn", num_qubits, random_parameters=False)
     circuit.remove_final_measurements()
