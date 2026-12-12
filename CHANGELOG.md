@@ -24,6 +24,10 @@ that minor releases may include breaking changes.
 
 ### Fixed
 
+- 🐛 Keep multiline compiler metadata in comments in OpenQASM and QIR text
+  ([#1213]) ([**@simon1hofmann**])
+- 🐛 Report invalid sizes, boolean flags, and circuit options as CLI usage
+  errors ([#1213]) ([**@simon1hofmann**])
 - 🐛 Preserve physical qubit placement when mirroring Qiskit-mapped circuits
   ([#1167]) ([**@simon1hofmann**])
 - 🐛 Export amplitude-estimation circuits to OpenQASM and avoid numerical
@@ -320,6 +324,7 @@ _📚 Refer to the [GitHub Release Notes] for previous changelogs._
 
 <!-- PR links (sorted by PR number in descending order) -->
 
+[#1213]: https://github.com/munich-quantum-toolkit/bench/pull/1213
 [#1199]: https://github.com/munich-quantum-toolkit/bench/pull/1199
 [#1191]: https://github.com/munich-quantum-toolkit/bench/pull/1191
 [#1179]: https://github.com/munich-quantum-toolkit/bench/pull/1179

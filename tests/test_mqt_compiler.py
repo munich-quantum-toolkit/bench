@@ -594,6 +594,8 @@ def test_qir_export(
     binary = fmt is OutputFormat.QIR_BITCODE
     if binary:
         circuit.metadata["mqt_bench_generation"]["custom"] = 1j
+    else:
+        circuit.metadata["mqt_bench_compiler"] = {"name": "Custom", "version": "1.0\nBuild 42"}
     original = circuit.copy()
     stream = io.BytesIO() if binary else io.StringIO()
     write_circuit(circuit, stream, BenchmarkLevel.ALG, fmt, qir_profile=profile)
@@ -606,6 +608,7 @@ def test_qir_export(
     if isinstance(data, str):
         assert data.startswith("; Benchmark created by MQT Bench")
         assert "; QIR exporter: MQT Core " in data
+        assert "; Compiler: Custom 1.0\n; Build 42\n" in data
         assert (
             json.loads(data.split("; Generation options: ")[1].splitlines()[0])
             == circuit.metadata["mqt_bench_generation"]

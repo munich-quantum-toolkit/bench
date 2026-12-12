@@ -69,6 +69,9 @@ mqt-bench --level alg --algorithm graphstate --num-qubits 6 --seed 42
 mqt-bench --level alg --algorithm qwalk --num-qubits 3 --benchmark-options '{"depth": 5, "for_loop": true}'
 ```
 
+Use JSON booleans (`true` or `false`) without quotes. To pass a `QuantumCircuit`
+as `state_preparation` or `coin_state_preparation`, use the Python API.
+
 The Python API accepts the same options as keyword arguments. With
 `random_parameters=True`, `seed` also controls the numeric values assigned to
 symbolic parameters. Omitting `seed` preserves each factory's default.
