@@ -80,7 +80,8 @@ def _ensure_loaded(benchmark_name: str) -> None:
 def register_benchmark(benchmark_name: str, description: str = "") -> Callable[[_BenchmarkFactory], _BenchmarkFactory]:
     """Register a custom benchmark factory under a unique name.
 
-    The description appears in the benchmark catalogue.
+    The description appears in the benchmark catalogue. MQT Bench copies the
+    result of each custom factory call so the factory can reuse a cached circuit.
 
     Raises:
         ValueError: If a built-in or custom factory already uses the name.
@@ -134,4 +135,6 @@ def create_circuit(benchmark_name: str, circuit_size: int, /, *args: Any, **kwar
         parameters = signature(factory).parameters
         if "seed" not in parameters and not any(p.kind == Parameter.VAR_KEYWORD for p in parameters.values()):
             kwargs.pop("seed")
-    return factory(circuit_size, *args, **kwargs)
+    circuit = factory(circuit_size, *args, **kwargs)
+    # Built-in factories create a fresh circuit on each call.
+    return circuit if benchmark_name in _DISCOVERED_BENCHMARKS else circuit.copy()
