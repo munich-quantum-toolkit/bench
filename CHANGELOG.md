@@ -39,6 +39,9 @@ that minor releases may include breaking changes.
 - 🐛 Use the Z feature map for one-qubit QNN circuits and the ZZ feature map for
   wider circuits ([#1210], [#1173]) ([**@simon1hofmann**],
   [**@witold-andelie**])
+- 🐛 Correct the phases of controlled rotations in amplitude estimation.
+  Regenerate wide `ae` circuits and their reference results ([#1209])
+  ([**@simon1hofmann**])
 - 🐛 Preserve physical qubit placement when mirroring Qiskit-mapped circuits
   ([#1167]) ([**@simon1hofmann**])
 - 🐛 Export amplitude-estimation circuits to OpenQASM and avoid numerical
@@ -337,6 +340,7 @@ _📚 Refer to the [GitHub Release Notes] for previous changelogs._
 [#1212]: https://github.com/munich-quantum-toolkit/bench/pull/1212
 [#1211]: https://github.com/munich-quantum-toolkit/bench/pull/1211
 [#1210]: https://github.com/munich-quantum-toolkit/bench/pull/1210
+[#1209]: https://github.com/munich-quantum-toolkit/bench/pull/1209
 [#1199]: https://github.com/munich-quantum-toolkit/bench/pull/1199
 [#1191]: https://github.com/munich-quantum-toolkit/bench/pull/1191
 [#1179]: https://github.com/munich-quantum-toolkit/bench/pull/1179

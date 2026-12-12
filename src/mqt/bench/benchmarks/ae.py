@@ -10,10 +10,11 @@
 
 from __future__ import annotations
 
-from math import asin, sqrt
+from decimal import Context, Decimal, localcontext
+from math import atan2, ceil, log10
 
-from qiskit.circuit import QuantumCircuit
-from qiskit.circuit.library import PermutationGate, RYGate, phase_estimation
+from qiskit.circuit import QuantumCircuit, QuantumRegister
+from qiskit.circuit.library import QFTGate
 
 from ._registry import register_benchmark
 
@@ -38,12 +39,25 @@ def create_circuit(num_qubits: int, probability: float = 0.2) -> QuantumCircuit:
         msg = "probability must be between 0 and 1."
         raise ValueError(msg)
 
-    theta_p = 2 * asin(sqrt(probability))
-    num_eval_qubits = num_qubits - 1
-    pe = phase_estimation(num_eval_qubits, RYGate(2 * theta_p))
-    qc = QuantumCircuit(*pe.qregs, name="ae")
-    qc.ry(theta_p, num_eval_qubits)
-    # Express the final bit reversal as swaps for OpenQASM export.
-    qc.compose(pe.decompose(gates_to_decompose=PermutationGate), inplace=True)
+    evaluation = QuantumRegister(num_qubits - 1, "eval")
+    target = QuantumRegister(1, "q")
+    qc = QuantumCircuit(evaluation, target, name="ae")
+
+    # Each squaring doubles the phase error. Reserve one extra bit per power
+    # and keep 20 decimal digits for the final conversion to a gate angle.
+    with localcontext(Context(prec=ceil(len(evaluation) * log10(2)) + 20)):
+        p = Decimal(float(probability))
+        cosine = 1 - 2 * p
+        sine = 2 * (p * (1 - p)).sqrt()
+        qc.ry(atan2(sine, cosine), target[0])
+        qc.h(evaluation)
+        for control in evaluation:
+            # A controlled RY has period 4*pi. Keep the sign of both amplitudes.
+            qc.cry(2 * atan2(sine, cosine), control, target[0])
+            cosine, sine = cosine * cosine - sine * sine, 2 * sine * cosine
+
+    qc.append(QFTGate(len(evaluation)).inverse(), evaluation)
+    for i in range(len(evaluation) // 2):
+        qc.swap(evaluation[i], evaluation[-1 - i])
     qc.measure_all()
     return qc
