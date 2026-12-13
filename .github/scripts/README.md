@@ -43,5 +43,8 @@ uv run --locked --group snapshots python .github/scripts/refresh_devices.py iqm 
 ```
 
 A missing operation, unsupported parameter domain or change in device width
-requires review before you can update the catalog. Review the generated diff and
-run the test suite before merging.
+requires review before you can update the catalog. If an IQM device reports
+`prx_12` or `measure_012`, the refresh stops before writing any files. These
+operations use a third energy level. Keep the existing snapshots until a
+qubit-only model is available. Review the generated diff and run the test suite
+before merging.

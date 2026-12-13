@@ -116,6 +116,12 @@ def _properties(calibration: Calibration, tick: float | None) -> InstructionProp
     return InstructionProperties(duration=_seconds(calibration["duration"], tick), error=error)
 
 
+def _valid_sites(sites: tuple[int, ...], width: int, num_qubits: int) -> bool:
+    return (
+        len(sites) == width and all(type(q) is int and 0 <= q < num_qubits for q in sites) and len(set(sites)) == width
+    )
+
+
 def _uniform_sites(data: Snapshot, width: int) -> Iterable[tuple[int, ...]]:
     qubits = range(data["num_qubits"])
     if width == 1:
@@ -133,23 +139,23 @@ def _uniform_sites(data: Snapshot, width: int) -> Iterable[tuple[int, ...]]:
 def _instruction_properties(
     data: Snapshot, op: Operation, width: int, tick: float | None
 ) -> dict[tuple[int, ...], InstructionProperties]:
+    defaults = _properties(op, tick)
     if "placements" not in op:
-        properties = _properties(op, tick)
-        duration, error = properties.duration, properties.error
+        duration, error = defaults.duration, defaults.error
         return {sites: InstructionProperties(duration=duration, error=error) for sites in _uniform_sites(data, width)}
 
     result = {}
     for placement in op["placements"]:
         sites = tuple(placement["sites"])
-        if (
-            len(sites) != width
-            or len(set(sites)) != width
-            or sites in result
-            or any(not 0 <= q < data["num_qubits"] for q in sites)
-        ):
+        if not _valid_sites(sites, width, data["num_qubits"]) or sites in result:
             msg = f"Invalid or duplicate operation placement {sites}."
             raise ValueError(msg)
-        result[sites] = _properties(placement, tick)
+        properties = _properties(placement, tick)
+        if properties.duration is None:
+            properties.duration = defaults.duration
+        if properties.error is None:
+            properties.error = defaults.error
+        result[sites] = properties
     if op.get("symmetric"):
         for sites, properties in list(result.items()):
             if sites[::-1] not in result:
@@ -165,6 +171,15 @@ def target_from_snapshot(data: Snapshot) -> Target:
     if data["schema_version"] != 1:
         msg = f"Unsupported device snapshot version {data['schema_version']}."
         raise ValueError(msg)
+    edges = data["coupling_map"]
+    if isinstance(edges, list):
+        seen = set()
+        for edge in edges:
+            pair = tuple(edge)
+            if not _valid_sites(pair, 2, data["num_qubits"]) or pair in seen:
+                msg = f"Invalid or duplicate coupling {pair}."
+                raise ValueError(msg)
+            seen.add(pair)
     scale = data["duration_scale_factor"]
     unit = data["duration_unit"]
     tick = _SECONDS[unit] * scale if unit in _SECONDS and scale is not None else None

@@ -138,7 +138,9 @@ Use `get_device(name)` to obtain a fresh target for mapped compilation.
 `get_available_device_names()` lists the models available in your installation.
 All built-in models work offline. MQT Bench ships versioned JSON snapshots for
 AQT, IonQ, IQM and Rigetti. You can use them without provider packages or
-credentials. Missing calibration values remain `None`.
+credentials. For each gate, MQT Bench uses the duration and error for the
+selected qubits. If either value is missing, it uses the corresponding
+device-wide value for that gate, or `None` if the device supplies neither.
 
 | Device                     | Architecture                  |
 | -------------------------- | ----------------------------- |
@@ -179,10 +181,12 @@ print(circuit.count_ops())
 The adapter reads hardware properties without submitting a job. It requires one
 site per qubit, numbered from zero, and known placements for each one- or
 two-qubit operation. It preserves directed connections and treats direct IQM CZ
-gates as symmetric. It converts timing values to seconds and reports an error
-for unsupported operations. A physical Sirius device includes a resonator. Use
-the logical model above for gate counts. [Pasqal QDMI] accepts Pulser sequences,
-which MQT Bench cannot generate.
+gates as symmetric. It converts timing values to seconds and checks MQT angle
+restrictions even for custom device IDs. The adapter rejects unsupported
+operations, including IQM `prx_12` and `measure_012`, which use a third energy
+level. A physical Sirius device includes a resonator. Use the logical model
+above for gate counts. [Pasqal QDMI] accepts Pulser sequences, which MQT Bench
+cannot generate.
 
 For a local IBM backend, install `ibm-qdmi[mock]`. The [IBM QDMI mock] runs on
 localhost and uses IBM Runtime's fake device data without an IBM account.

@@ -45,23 +45,25 @@ def _read_operation(op: Device.Operation, width: int, sites: list[Device.Site], 
 
 
 def _gate_variants(op: Device.Operation, provider: str, name: str, operation: Operation) -> dict[str, Operation]:
-    """Apply the angle restrictions reported by Amazon Braket and IBM QDMI."""
+    """Apply MQT parameter domains even when a manifest renames a device."""
     from mqt.core.qdmi import CustomProperty  # ruff:ignore[import-outside-top-level]
 
-    raw = op.query_custom_property(CustomProperty.CUSTOM2, str)
-    bounded_zz = provider in {"ibm", "ionq"} and name == "rzz"
-    if raw is None and not bounded_zz and (provider, name) != ("rigetti", "rx"):
+    # Other drivers can use the same custom slot for unrelated binary data.
+    raw = op.query_custom_property(CustomProperty.CUSTOM2, bytes)
+    required = (provider, name) in {("ibm", "rzz"), ("ionq", "rzz"), ("rigetti", "rx")}
+    if not required and (not raw or b"mqt.operation-parameters" not in raw):
         return {name: operation}
-    domain = json.loads(raw) if raw is not None else {}
-    if domain.get("schema") == "mqt.operation-parameters.v1":
-        alternatives = domain["alternatives"]
+    domain = json.loads(raw.rstrip(b"\0")) if raw else {}
+    if isinstance(domain, dict) and domain.get("schema") == "mqt.operation-parameters.v1":
+        alternatives = domain.get("alternatives")
         if (
-            (provider, name) == ("rigetti", "rx")
+            name == "rx"
+            and isinstance(alternatives, list)
             and len(alternatives) == len(_FIXED_RX)
             and all({"fixed": [angle]} in alternatives for angle in _FIXED_RX.values())
         ):
             return dict.fromkeys(_FIXED_RX, operation)
-        if bounded_zz and alternatives == [{"bounds": [[0, pi / 2]]}]:
+        if name == "rzz" and alternatives == [{"bounds": [[0, pi / 2]]}]:
             operation["angle_bounds"] = [(0, pi / 2)]
             return {name: operation}
     msg = f"Missing or unsupported {provider} parameter domain for {op.name()!r}."
@@ -85,9 +87,8 @@ def snapshot_device(device: Device) -> Snapshot:
 
     braket = device.id.startswith("amazon.braket.")
     provider = device.id.split(".")[2] if braket else device.id.partition(".")[0]
-    all_to_all = braket and device.query_custom_property(CustomProperty.CUSTOM2, str) == (
-        "mqt.compiler-target.v1:all-to-all-homogeneous"
-    )
+    metadata = device.query_custom_property(CustomProperty.CUSTOM2, bytes)
+    all_to_all = (metadata or b"").rstrip(b"\0") == b"mqt.compiler-target.v1:all-to-all-homogeneous"
     edges = device.coupling_map()
     data: Snapshot = {
         "schema_version": 1,
@@ -112,6 +113,9 @@ def snapshot_device(device: Device) -> Snapshot:
     operations = data["operations"]
     for op in device.operations():
         raw = op.name()
+        if raw in {"prx_12", "measure_012"}:
+            msg = f"IQM operation {raw!r} uses a third energy level. MQT Bench supports only qubit operations."
+            raise ValueError(msg)
         if raw == "if_else":
             data["if_else"] = True
             continue
@@ -128,7 +132,7 @@ def snapshot_device(device: Device) -> Snapshot:
         if device.id.startswith("iqm.") and name == "cz":
             # Direct IQM lists each symmetric CZ link once.
             operation["symmetric"] = True
-        variants = _gate_variants(op, provider, name, operation) if braket or provider == "ibm" else {name: operation}
+        variants = _gate_variants(op, provider, name, operation)
         if operations.keys() & variants.keys():
             msg = f"Duplicate QDMI operation {raw!r}."
             raise ValueError(msg)

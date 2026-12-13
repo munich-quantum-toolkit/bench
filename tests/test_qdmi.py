@@ -17,7 +17,7 @@ from pathlib import Path
 from unittest.mock import Mock
 
 import pytest
-from mqt.core.qdmi import Device
+from mqt.core.qdmi import CustomProperty, Device
 from mqt.core.qdmi.builtin_driver import open_device
 
 from mqt.bench import BenchmarkLevel, get_benchmark
@@ -85,11 +85,14 @@ def test_iqm_snapshot() -> None:
     cz = _operation("cz", 2, 0)
     device = _device("iqm.garnet", rotation, cz)
     first, second = device.sites()
-    device.query_custom_property.return_value = "calibration-id"
+    device.query_custom_property.side_effect = lambda prop, _: (
+        "calibration-id" if prop == CustomProperty.CUSTOM1 else None
+    )
     rotation.sites.return_value = [second]
     rotation.duration.return_value = 0
     device.coupling_map.return_value = cz.site_pairs.return_value = [(second, first)]
-    cz.fidelity.return_value = 0.997
+    cz.duration.side_effect = lambda *args: None if args else 200
+    cz.fidelity.side_effect = lambda *args: 0.997 if args else 0.99
     data = json.loads(json.dumps(snapshot_device(device)))
     assert data["source"]["calibration_set_id"] == "calibration-id"
     assert data["sites"][1]["name"] == "QB2"
@@ -101,7 +104,8 @@ def test_iqm_snapshot() -> None:
     assert model["r"][1,].duration == 0
     assert model["r"][1,].error is None
     assert set(model["cz"]) == {(1, 0), (0, 1)}
-    assert model["cz"][1, 0].duration is None
+    assert data["operations"]["cz"]["placements"][0]["duration"] is None
+    assert model["cz"][1, 0].duration == pytest.approx(200e-9)
     assert model["cz"][1, 0].error == pytest.approx(0.003)
 
 
@@ -115,11 +119,13 @@ def test_ibm_capabilities() -> None:
     zz.query_custom_property.return_value = json.dumps({
         "schema": "mqt.operation-parameters.v1",
         "alternatives": [{"bounds": [[0, pi / 2]]}],
-    })
-    target = get_target_for_qdmi(device)
-    assert "if_else" in target.operation_names
-    assert target.instruction_supported("rzz", (0, 1), parameters=[pi / 2])
-    assert not target.instruction_supported("rzz", (0, 1), parameters=[pi])
+    }).encode()
+    for device_id in ("ibm.default", "custom.qpu"):
+        device.id = device_id
+        target = get_target_for_qdmi(device)
+        assert "if_else" in target.operation_names
+        assert target.instruction_supported("rzz", (0, 1), parameters=[pi / 2])
+        assert not target.instruction_supported("rzz", (0, 1), parameters=[pi])
 
 
 def test_braket_ionq() -> None:
@@ -131,11 +137,11 @@ def test_braket_ionq() -> None:
     device.duration_unit.return_value = device.duration_scale_factor.return_value = None
     for site in device.sites():
         site.t1.return_value = None
-    device.query_custom_property.return_value = "mqt.compiler-target.v1:all-to-all-homogeneous"
+    device.query_custom_property.return_value = b"mqt.compiler-target.v1:all-to-all-homogeneous"
     zz.query_custom_property.return_value = json.dumps({
         "schema": "mqt.operation-parameters.v1",
         "alternatives": [{"bounds": [[0, pi / 2]]}],
-    })
+    }).encode()
     model = target_from_snapshot(json.loads(json.dumps(snapshot_device(device))))
     assert set(model["rzz"]) == {(0, 1), (1, 0)}
     assert model.gate_has_angle_bounds("rzz")
@@ -154,7 +160,7 @@ def test_braket_rigetti() -> None:
     rx.query_custom_property.return_value = json.dumps({
         "schema": "mqt.operation-parameters.v1",
         "alternatives": [{"fixed": [angle]} for angle in (-pi, -pi / 2, pi / 2, pi)],
-    })
+    }).encode()
     model = get_target_for_qdmi(device)
     assert "rx" not in model.operation_names
     assert "barrier" in model.operation_names
@@ -207,6 +213,9 @@ def test_invalid_snapshot() -> None:
     with pytest.raises(ValueError, match="qubit indices"):
         target_from_snapshot(data)
     data["sites"][0]["index"] = 0
+    for edge in ([0, 0], [0, data["num_qubits"]]):
+        with pytest.raises(ValueError, match="coupling"):
+            target_from_snapshot({**data, "coupling_map": [edge]})
     placements = data["operations"]["cz"]["placements"]
     placements.append(placements[0])
     with pytest.raises(ValueError, match="duplicate operation placement"):
@@ -216,17 +225,26 @@ def test_invalid_snapshot() -> None:
         target_from_snapshot(data)
 
 
-def test_refresh_rejects_credentials(monkeypatch: pytest.MonkeyPatch) -> None:
-    """A provider that echoes the session token must not produce a snapshot."""
-    op = _operation("prx", 1, 2)
-    device = _device("iqm.garnet", op)
-    op.sites.return_value = device.sites()
+def test_iqm_refresh(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Only refresh a compatible qubit model with no credentials in the payload."""
+    local = open_device("mqt.sc.iqm.garnet")
+    device = Mock(wraps=local, id="iqm.garnet")
     token = 'sample"token'
-    device.name.return_value = f"Model with {token}"
     monkeypatch.setenv("IQM_TOKEN", token)
     monkeypatch.setattr("mqt.core.qdmi.builtin_driver.open_device", Mock(return_value=device))
     monkeypatch.setattr("importlib.metadata.version", Mock(return_value="1.0"))
     script = Path(__file__).parents[1] / ".github/scripts/refresh_devices.py"
     capture = runpy.run_path(str(script))["capture"]
+    target = target_from_snapshot(json.loads(capture("iqm_crystal_20", "iqm.garnet")))
+    assert target.description == "iqm_crystal_20"
+    assert "if_else" in target.operation_names
+    device.operations.return_value = [op for op in local.operations() if op.name() != "measure"]
+    with pytest.raises(ValueError, match="width and native gates"):
+        capture("iqm_crystal_20", "iqm.garnet")
+    device.operations.return_value = [*local.operations(), _operation("prx_12", 1, 1)]
+    with pytest.raises(ValueError, match=r"prx_12.*third energy level"):
+        capture("iqm_crystal_20", "iqm.garnet")
+    device.operations.return_value = local.operations()
+    device.name.return_value = f"Model with {token}"
     with pytest.raises(ValueError, match="Refusing to export credentials"):
         capture("iqm_crystal_20", "iqm.garnet")
