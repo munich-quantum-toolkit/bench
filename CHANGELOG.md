@@ -12,6 +12,11 @@ that minor releases may include breaking changes.
 
 ## [Unreleased]
 
+### Added
+
+- ✨ Map benchmarks to open QDMI devices with `get_target_for_qdmi()` and load
+  offline device snapshots with `get_device()` ([#1216]) ([**@simon1hofmann**])
+
 ### Changed
 
 - ⚡ Skip graph construction for QAOA circuits with zero layers ([#1210])
@@ -336,6 +341,7 @@ _📚 Refer to the [GitHub Release Notes] for previous changelogs._
 
 <!-- PR links (sorted by PR number in descending order) -->
 
+[#1216]: https://github.com/munich-quantum-toolkit/bench/pull/1216
 [#1213]: https://github.com/munich-quantum-toolkit/bench/pull/1213
 [#1212]: https://github.com/munich-quantum-toolkit/bench/pull/1212
 [#1211]: https://github.com/munich-quantum-toolkit/bench/pull/1211
