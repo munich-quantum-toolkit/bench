@@ -14,6 +14,8 @@ from math import isfinite
 from typing import TYPE_CHECKING
 
 from qiskit import transpile
+from qiskit.circuit import Barrier, Instruction
+from qiskit.circuit.library.standard_gates import get_standard_gate_name_mapping
 
 if TYPE_CHECKING:
     from qiskit.circuit import QuantumCircuit
@@ -21,12 +23,30 @@ if TYPE_CHECKING:
 _BASIS = ("h", "x", "y", "z", "s", "sdg", "t", "tdg", "rx", "ry", "rz", "p", "u", "cx", "cz", "swap")
 _NAMES = {"p": "r1", "u": "u3", "sdg": "s<adj>", "tdg": "t<adj>", "cx": "x", "cz": "z"}
 
+_STANDARD = {name: op.base_class for name, op in get_standard_gate_name_mapping().items()}
+_STANDARD["barrier"] = Barrier
+
+
+def _check_instruction_names(circuit: QuantumCircuit) -> None:
+    """Qiskit selects both basis gates and equivalence rules by name."""
+    for inst in circuit:
+        if inst.is_standard_gate():
+            continue
+        op = inst.operation
+        expected = _STANDARD.get(inst.name)
+        if expected is not None and op.base_class is not expected:
+            msg = f"Quake cannot export a custom instruction named {inst.name!r}. Rename it before export."
+            raise ValueError(msg)
+        if expected is None and isinstance(op, Instruction) and op.definition is not None:
+            _check_instruction_names(op.definition)
+
 
 def circuit_to_quake(circuit: QuantumCircuit) -> str:
     """Lower gates without routing and name measurements by classical bit index."""
     if circuit.num_parameters or circuit.has_control_flow_op():
         msg = "Quake export requires bound parameters and a circuit without control flow."
         raise ValueError(msg)
+    _check_instruction_names(circuit)
     lowered = transpile(circuit, basis_gates=list(_BASIS), optimization_level=0)
     vector = f"!quake.veq<{lowered.num_qubits}>"
     lines = [

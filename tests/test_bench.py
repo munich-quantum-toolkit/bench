@@ -1788,6 +1788,19 @@ def test_quake_export(level: BenchmarkLevel, tmp_path: Path) -> None:
     assert "arith.constant" in text
 
 
+@pytest.mark.parametrize("name", ["x", "id", "barrier"])
+def test_quake_custom_gate(name: str) -> None:
+    """A custom gate must never acquire the meaning of its name."""
+    custom = QuantumCircuit(1, name=name)
+    custom.h(0)
+    wrapper = QuantumCircuit(1, name="wrapper")
+    wrapper.append(custom.to_gate(), [0])
+    circuit = QuantumCircuit(1)
+    circuit.append(wrapper.to_gate(), [0])
+    with pytest.raises(MQTBenchExporterError, match="custom instruction"):
+        write_circuit(circuit, io.StringIO(), BenchmarkLevel.ALG, OutputFormat.QUAKE)
+
+
 def test_unsupported_quake_export() -> None:
     """Reject operations that would lose timing or classical information."""
     circuit = QuantumCircuit(1, 1)

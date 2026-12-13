@@ -127,8 +127,9 @@ mqt-bench --algorithm ghz --num-qubits 3 --level mapped --target iqm_crystal_5 -
 The exporter preserves qubit indices and names each measurement `cN`, where `N`
 is the flattened Qiskit classical bit index. It can decompose gates into
 equivalent operations on the same wires. It omits barriers and global phase.
-Bind all parameters first. Use a distinct classical bit per measurement.
-Classical control flow and timing instructions are unsupported.
+Custom instructions cannot reuse Qiskit's standard instruction names. Bind all
+parameters first. Use a distinct classical bit per measurement. Classical
+control flow and timing instructions are unsupported.
 
 ## Native Gate-Set Support
 
