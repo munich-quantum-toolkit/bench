@@ -43,6 +43,12 @@ def _placements(target: Target) -> dict[tuple[int, ...], list[Instruction]]:
             gate = template.data[0].operation
             if not target.instruction_supported(operation_name=name, parameters=gate.params):
                 continue
+        if gate.name != name:
+            # Qiskit restores a standard gate's canonical name even if a target uses an alias.
+            alias = Gate(name, gate.num_qubits, gate.params)
+            alias.definition = QuantumCircuit(gate.num_qubits)
+            alias.definition.append(gate, range(gate.num_qubits))
+            gate = alias
         locations = target[name]
         for sites in permutations(range(target.num_qubits), gate.num_qubits) if None in locations else locations:
             placements.setdefault(sites, []).append(gate)
@@ -92,7 +98,7 @@ def generate_routing_benchmark(target: Target, depth: int, *, seed: int | None =
         start = first if layer == 0 else rng.choice(anchored)
         for sites in chain((start,), candidates):
             if used.isdisjoint(sites):
-                circuit.append(rng.choice(placements[sites]), [logical[q] for q in sites])
+                circuit.append(rng.choice(placements[sites]).copy(), [logical[q] for q in sites])
                 used.update(sites)
                 if len(used) == target.num_qubits:
                     break

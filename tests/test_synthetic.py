@@ -35,9 +35,21 @@ def test_known_depth(name: str) -> None:
         for q in sites:
             uses[q] += 1
         assert target.instruction_supported(
-            operation_class=inst.operation.base_class, qargs=sites, parameters=inst.operation.params
+            operation_name=inst.operation.name, qargs=sites, parameters=inst.operation.params
         )
     assert max(uses) == 7
+    mapped = transpile(circuit, target=target, initial_layout=layout, routing_method="none", optimization_level=0)
+    assert mapped.depth() == 7
+
+
+def test_fixed_gate_parameters() -> None:
+    """Editing a generated gate leaves the target and other gates intact."""
+    target = Target(num_qubits=2)
+    target.add_instruction(RZZGate(0.1))
+    circuit, _ = generate_routing_benchmark(target, 2)
+    circuit.data[0].operation.params = [0.2]
+    assert target.operation_from_name("rzz").params == [0.1]
+    assert circuit.data[1].operation.params == [0.1]
 
 
 def test_directed_layout() -> None:
