@@ -132,6 +132,33 @@ RX angles to pi, -pi, pi/2, and -pi/2. Fractional Heron targets accept RZZ
 angles in `[0, pi/2]`; bind symbolic parameters before compilation so Qiskit can
 fold angles into this interval.
 
+## Synthetic routing benchmarks
+
+Use `generate_routing_benchmark` to test a router on a device with a known
+solution. The generator chooses native gates on disjoint sites in each layer and
+permutes the wires. Give the circuit to the router and keep the layout for
+comparison.
+
+```{code-cell} ipython3
+from mqt.bench.synthetic import generate_routing_benchmark
+from mqt.bench.targets import get_device
+from qiskit import transpile
+
+device = get_device("iqm_crystal_20")
+circuit, layout = generate_routing_benchmark(device, depth=10, seed=42)
+mapped = transpile(
+    circuit, target=device, initial_layout=layout, routing_method="none", optimization_level=0
+)
+print(mapped.depth())
+```
+
+Each layer uses one common wire. Its chain of operations requires at least the
+requested depth when routing preserves gate order on each wire. The returned
+layout achieves this depth without swaps. Gate cancellation, resynthesis and
+changes in gate order fall outside this guarantee. The generator uses one- and
+two-qubit gates and binds free parameters to pi/4 when the target accepts that
+angle.
+
 ## Device Support
 
 Use `get_device(name)` to obtain a target for mapped compilation. The table
