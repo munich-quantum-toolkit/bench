@@ -26,14 +26,19 @@ from mqt.bench.targets.devices._qdmi import snapshot_device  # ruff:ignore[impor
 from mqt.bench.targets.devices._snapshot import target_from_snapshot  # ruff:ignore[import-private-name]
 
 
-def test_qdmi_mapping() -> None:
+@pytest.mark.parametrize(
+    "device_id",
+    ["mqt.sc.default", "mqt.sc.ibm.heron", "mqt.sc.ibm.nighthawk", "mqt.sc.iqm.garnet", "mqt.sc.iqm.emerald"],
+)
+def test_qdmi_mapping(device_id: str) -> None:
     """Use a hardware model with no executable program format or remote session."""
-    device = open_device("mqt.sc.default")
+    device = open_device(device_id)
     target = get_target_for_qdmi(device)
     assert target.num_qubits == device.qubits_num()
-    assert target.qubit_properties[0].t1 == pytest.approx(100e-6)
-    assert target["cz"][0, 1].duration == pytest.approx(180e-9)
-    assert target["cz"][0, 1].error == pytest.approx(0.005)
+    if device_id == "mqt.sc.default":
+        assert target.qubit_properties[0].t1 == pytest.approx(100e-6)
+        assert target["cz"][0, 1].duration == pytest.approx(180e-9)
+        assert target["cz"][0, 1].error == pytest.approx(0.005)
     assert set(target["cz"]) == {(a.index(), b.index()) for a, b in device.coupling_map() or []}
     circuit = get_benchmark("ghz", BenchmarkLevel.MAPPED, 3, target=target)
     assert circuit.count_ops()["measure"] == 3
@@ -100,6 +105,23 @@ def test_iqm_snapshot() -> None:
     assert model["cz"][1, 0].error == pytest.approx(0.003)
 
 
+def test_ibm_capabilities() -> None:
+    """Keep control flow and require the fractional RZZ angle limits."""
+    zz = _operation("rzz", 2, 1)
+    device = _device("ibm.default", zz, _operation("if_else", 0, 0))
+    zz.site_pairs.return_value = [tuple(device.sites())]
+    with pytest.raises(ValueError, match="parameter domain"):
+        get_target_for_qdmi(device)
+    zz.query_custom_property.return_value = json.dumps({
+        "schema": "mqt.operation-parameters.v1",
+        "alternatives": [{"bounds": [[0, pi / 2]]}],
+    })
+    target = get_target_for_qdmi(device)
+    assert "if_else" in target.operation_names
+    assert target.instruction_supported("rzz", (0, 1), parameters=[pi / 2])
+    assert not target.instruction_supported("rzz", (0, 1), parameters=[pi])
+
+
 def test_braket_ionq() -> None:
     """Honor the device's all-to-all marker and bounded ZZ interaction."""
     zz = _operation("zz", 2, 1)
@@ -152,6 +174,12 @@ def test_unsupported_qdmi_data() -> None:
     device.operations.return_value = [_operation("move", 2, 0)]
     with pytest.raises(ValueError, match="move"):
         get_target_for_qdmi(device)
+    device.id = "iqm.sirius"
+    device.qubits_num.return_value = 1
+    with pytest.raises(ValueError, match="resonator MOVE"):
+        get_target_for_qdmi(device)
+    with pytest.raises(ValueError, match="Pulser"):
+        get_target_for_qdmi(_device("pasqal.fresnel"))
 
 
 def test_refresh_rejects_credentials(monkeypatch: pytest.MonkeyPatch) -> None:

@@ -1,0 +1,33 @@
+{
+  "schema_version": 1,
+  "name": "ionq_forte_enterprise_36",
+  "source": {
+    "name": "MQT Bench",
+    "device_id": "amazon.braket.ionq.forte-enterprise-1"
+  },
+  "num_qubits": 36,
+  "sites": null,
+  "duration_unit": null,
+  "duration_scale_factor": null,
+  "coupling_map": "all-to-all",
+  "operations": {
+    "gpi": {
+      "duration": null,
+      "fidelity": null
+    },
+    "gpi2": {
+      "duration": null,
+      "fidelity": null
+    },
+    "rzz": {
+      "duration": null,
+      "fidelity": null,
+      "angle_bounds": [[0, 1.5707963267948966]]
+    },
+    "measure": {
+      "duration": null,
+      "fidelity": null
+    }
+  },
+  "virtual_rz": true
+}

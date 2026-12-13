@@ -147,11 +147,20 @@ credentials. Missing calibration values remain `None`.
 | `ibm_heron_156_fractional` | Heron with [fractional gates] |
 | `ibm_nighthawk_120`        | Nighthawk, 12-by-10 grid      |
 | `ionq_forte_36`            | Forte, all-to-all             |
+| `ionq_forte_enterprise_36` | Forte Enterprise, all-to-all  |
 | `iqm_crystal_5`            | IQM Spark                     |
 | `iqm_crystal_20`           | Garnet                        |
 | `iqm_crystal_54`           | Emerald                       |
+| `iqm_sirius_16`            | Sirius, logical all-to-all CZ |
 | `quantinuum_h2_56`         | H2, all-to-all                |
 | `rigetti_cepheus_108`      | [Cepheus], 12-by-9 grid       |
+
+The [Forte Enterprise] and [Sirius] models have no measured calibrations. Forte
+Enterprise restricts RZZ angles to `[0, pi/2]`. Sirius uses IQM's
+[simplified architecture]. Its CZ gates omit the MOVE operations through the
+shared resonator. Use IQM's transpiler to insert them before execution.
+
+### QDMI devices
 
 To map a circuit to a device you opened through QDMI, pass the device to
 `get_target_for_qdmi()`. This example uses a local model from MQT Core.
@@ -171,8 +180,30 @@ The adapter reads hardware properties without submitting a job. It requires one
 site per qubit, numbered from zero, and known placements for each one- or
 two-qubit operation. It preserves directed connections and treats direct IQM CZ
 gates as symmetric. It converts timing values to seconds and reports an error
-for unsupported operations. See the {doc}`Quickstart <quickstart>` for all four
-abstraction levels.
+for unsupported operations. A physical Sirius device includes a resonator. Use
+the logical model above for gate counts. [Pasqal QDMI] accepts Pulser sequences,
+which MQT Bench cannot generate.
+
+For a local IBM backend, install `ibm-qdmi[mock]`. The [IBM QDMI mock] runs on
+localhost and uses IBM Runtime's fake device data without an IBM account.
+
+```python
+from ibm.qdmi.mock import connection
+from mqt.bench.targets import get_target_for_qdmi
+from mqt.core.qdmi.builtin_driver import open_device
+
+device = open_device("ibm.default", **connection("fake_aachen"))
+target = get_target_for_qdmi(device)
+```
+
+You can also use `fake_berlin`. MQT Core includes local models of its own. Pass
+`mqt.sc.ibm.heron`, `mqt.sc.ibm.nighthawk`, `mqt.sc.iqm.garnet` or
+`mqt.sc.iqm.emerald` directly to `open_device()`.
 
 [Cepheus]: https://aws.amazon.com/blogs/quantum-computing/amazon-braket-launches-rigetti-cepheus-1-108q-superconducting-device/
 [fractional gates]: https://quantum.cloud.ibm.com/docs/en/guides/fractional-gates
+[Forte Enterprise]: https://www.ionq.com/quantum-systems/forte-enterprise
+[IBM QDMI mock]: https://github.com/munich-quantum-software/ibm-qdmi-device/blob/v1.1.1/docs/qiskit.md
+[Pasqal QDMI]: https://github.com/munich-quantum-software/pasqal-qdmi-device
+[simplified architecture]: https://docs.iqm.tech/iqm-client/api/iqm.iqm_client.transpile.html
+[Sirius]: https://iqm.tech/blog/quantum-chemistry-in-the-cloud-kvantifys-qdk-on-iqm-resonance/

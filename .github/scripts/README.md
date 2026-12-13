@@ -2,8 +2,9 @@
 
 Before a release, run **Refresh device snapshots** on `main` for each approved
 provider. The workflow opens a signed draft PR for review. Run it once for IQM
-Garnet and Emerald and once for Amazon Braket (AQT IBEX Q1, IonQ Forte and
-Rigetti Cepheus). The other models stay fixed.
+Garnet and Emerald and once for Amazon Braket (AQT IBEX Q1, IonQ Forte, IonQ
+Forte Enterprise and Rigetti Cepheus). The other models stay fixed. Sirius uses
+logical CZ gates that have no direct hardware calibration.
 
 ## Configure provider access
 
@@ -15,9 +16,9 @@ data before setting the corresponding environment variable.
 - For IQM, store the read-only token as the environment secret `IQM_TOKEN`. Set
   `IQM_REDISTRIBUTION` to `approved`.
 - For Amazon Braket, set `BRAKET_ROLE_ARN` to a read-only role that can call
-  `braket:GetDevice` for the three devices. Restrict its GitHub OIDC trust to
-  the repository's `device-snapshots` environment. Set `BRAKET_REDISTRIBUTION`
-  to `approved`.
+  `braket:GetDevice` for the four devices. Restrict its GitHub OIDC trust to the
+  repository's `device-snapshots` environment. Set `BRAKET_REDISTRIBUTION` to
+  `approved`.
 
 The capture job reads the native operations through the QDMI providers pinned in
 the `snapshots` dependency group. Only the JSON files pass to the job that opens

@@ -35,3 +35,9 @@ def get_iqm_crystal_20() -> Target:
 def get_iqm_crystal_54() -> Target:
     """Get the target for a 54-qubit IQM Crystal architecture."""
     return load_snapshot("iqm_crystal_54")
+
+
+@register_device("iqm_sirius_16")
+def get_iqm_sirius_16() -> Target:
+    """Get the logical Sirius target before IQM inserts resonator MOVE gates."""
+    return load_snapshot("iqm_sirius_16")

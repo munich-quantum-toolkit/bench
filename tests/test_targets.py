@@ -72,10 +72,24 @@ DEVICE_SPECS: Sequence[DeviceSpec] = [
         two_qubit_gates={"rzz"},
         symmetric_connectivity={"rzz": True},
     ),
+    DeviceSpec(
+        name="ionq_forte_enterprise_36",
+        num_qubits=36,
+        single_qubit_gates={"gpi", "gpi2", "rz", "measure"},
+        two_qubit_gates={"rzz"},
+        symmetric_connectivity={"rzz": True},
+    ),
     # ─────────────────────────────────────────────────────────────────── IQM ──
     DeviceSpec(
         name="iqm_crystal_5",
         num_qubits=5,
+        single_qubit_gates={"r", "measure"},
+        two_qubit_gates={"cz"},
+        symmetric_connectivity={"cz": True},
+    ),
+    DeviceSpec(
+        name="iqm_sirius_16",
+        num_qubits=16,
         single_qubit_gates={"r", "measure"},
         two_qubit_gates={"cz"},
         symmetric_connectivity={"cz": True},
@@ -386,6 +400,19 @@ def test_rigetti_fixed_rx_aliases() -> None:
             assert not target.instruction_supported(name, (0,), parameters=[0.123])
 
 
+@pytest.mark.parametrize(("name", "gate"), [("ionq_forte_enterprise_36", "rzz"), ("iqm_sirius_16", "cz")])
+def test_uncalibrated_architecture(name: str, gate: str) -> None:
+    """Logical connections have no measured gate timing or error rate."""
+    target = get_device(name)
+    assert len(target[gate]) == target.num_qubits * (target.num_qubits - 1)
+    assert target[gate][0, 1].duration is None
+    assert target[gate][0, 1].error is None
+    if gate == "rzz":
+        assert target.gate_has_angle_bounds(gate)
+    circuit = get_benchmark("ghz", BenchmarkLevel.MAPPED, 3, target=target)
+    assert circuit.count_ops()[gate] == 2
+
+
 def test_cepheus_architecture() -> None:
     """Cepheus includes all 108 qubits and the full grid's bidirectional couplings."""
     target = get_device("rigetti_cepheus_108")
@@ -400,9 +427,10 @@ def test_cepheus_architecture() -> None:
     assert all((j, i) in edges for i, j in edges)
 
 
-def test_forte_virtual_z() -> None:
+@pytest.mark.parametrize("name", ["ionq_forte_36", "ionq_forte_enterprise_36"])
+def test_forte_virtual_z(name: str) -> None:
     """Forte supports arbitrary virtual Z rotations in the compiler model."""
-    target = get_device("ionq_forte_36")
+    target = get_device(name)
     assert target.instruction_supported("rz", (0,), parameters=[0.123])
     assert target["rz"][0,].duration == 0
     assert target["rz"][0,].error == 0

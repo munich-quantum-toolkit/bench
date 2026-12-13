@@ -14,8 +14,9 @@ that minor releases may include breaking changes.
 
 ### Added
 
-- ✨ Map benchmarks to open QDMI devices with `get_target_for_qdmi()` and load
-  offline device snapshots with `get_device()` ([#1216]) ([**@simon1hofmann**])
+- ✨ Map benchmarks to open QDMI devices with `get_target_for_qdmi()`. Load
+  offline snapshots with `get_device()`, including IonQ Forte Enterprise and the
+  logical IQM Sirius model ([#1216]) ([**@simon1hofmann**])
 
 ### Changed
 

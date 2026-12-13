@@ -23,3 +23,9 @@ if TYPE_CHECKING:
 def get_ionq_forte_36() -> Target:
     """Get the 36-qubit Forte target with virtual Z rotations."""
     return load_snapshot("ionq_forte_36")
+
+
+@register_device("ionq_forte_enterprise_36")
+def get_ionq_forte_enterprise_36() -> Target:
+    """Get the 36-qubit Forte Enterprise target with bounded ZZ rotations."""
+    return load_snapshot("ionq_forte_enterprise_36")

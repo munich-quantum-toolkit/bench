@@ -34,6 +34,7 @@ _DEVICES = {
     "braket": {
         "aqt_ibex_12": "amazon.braket.aqt.ibex-q1",
         "ionq_forte_36": "amazon.braket.ionq.forte-1",
+        "ionq_forte_enterprise_36": "amazon.braket.ionq.forte-enterprise-1",
         "rigetti_cepheus_108": "amazon.braket.rigetti.cepheus-1-108q",
     },
 }
