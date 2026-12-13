@@ -53,32 +53,26 @@ def test_distribution(name: str, size: int, options: dict) -> None:
     assert [restored.probability(f"{i:0{len(measured)}b}") for i in range(len(expected))] == pytest.approx(expected)
 
 
-def test_dynamic_bv() -> None:
-    """The dynamic circuit writes successive bits from one reused qubit."""
-    circuit = create_circuit("bv", 4, dynamic=True, hidden_string="110")
+@pytest.mark.parametrize("compiler", [None, "qiskit", "mqt"])
+def test_bv_readout(compiler: Literal["qiskit", "mqt"] | None) -> None:
+    """Reusing a qubit or mapping to a larger device preserves the logical readout."""
+    if compiler is None:
+        circuit = create_circuit("bv", 4, dynamic=True, hidden_string="110")
+    else:
+        circuit = get_benchmark(
+            "bv", BenchmarkLevel.MAPPED, 4, hidden_string="110", compiler=compiler, target=get_device("iqm_crystal_5")
+        )
     counts = BasicSimulator().run(circuit, shots=8, seed_simulator=10).result().get_counts()
     assert counts == {"011": 8}
     assert get_reference_spec(circuit).probability("011") == 1
 
 
-@pytest.mark.parametrize("compiler", ["qiskit", "mqt"])
-def test_mapped_reference(compiler: Literal["qiskit", "mqt"]) -> None:
-    """Mapping onto a larger device preserves the logical readout."""
-    circuit = get_benchmark("dj", BenchmarkLevel.MAPPED, 4, compiler=compiler, target=get_device("iqm_crystal_5"))
-    reference = get_reference_spec(circuit)
-    assert reference.probability("111") == 1
-    with pytest.raises(ValueError, match="binary"):
-        reference.probability("00111")
-    circuit.add_register(ClassicalRegister(1))
-    with pytest.raises(ValueError, match="width"):
-        get_reference_spec(circuit)
-
-
 def test_wide_grover() -> None:
     """Retain small unmarked probabilities without enumerating the search space."""
-    reference = get_reference_spec(create_circuit("grover", 61, for_loop=True))
-    assert reference.probability("1" + "0" * 60) == pytest.approx(3.20326667e-39, rel=1e-6, abs=0)
-    assert reference.probability("0" * 61) == 0
+    reference = get_reference_spec(create_circuit("grover", 100, for_loop=True))
+    # cos²((2k + 1) asin(1/√N)) / (N - 1) for k = 625280185773148 and N = 2**99.
+    assert reference.probability("1" + "0" * 99) == pytest.approx(4.159465492579557e-63, rel=1e-12, abs=0)
+    assert reference.probability("0" * 100) == 0
 
 
 def test_unavailable_reference() -> None:
@@ -87,6 +81,14 @@ def test_unavailable_reference() -> None:
     for circuit in (mirror, create_circuit("randomcircuit", 3)):
         with pytest.raises(ValueError, match="No ideal reference"):
             get_reference_spec(circuit)
+    circuit = create_circuit("ghz", 3)
+    reference = get_reference_spec(circuit)
+    for outcome in ("10x", "00111"):
+        with pytest.raises(ValueError, match="binary"):
+            reference.probability(outcome)
+    circuit.add_register(ClassicalRegister(1))
+    with pytest.raises(ValueError, match="width"):
+        get_reference_spec(circuit)
     circuit = create_circuit("ghz", 3)
     circuit.metadata["mqt_bench_generation"]["reference"]["model"] = "unknown"
     with pytest.raises(ValueError, match="Unsupported"):

@@ -16,7 +16,7 @@ that minor releases may include breaking changes.
 
 - ✨ Query compact ideal measurement distributions for GHZ, W states,
   Bernstein-Vazirani, Deutsch-Jozsa, exact phase estimation and Grover ([#1220])
-  ([**@simon1hofmann**])
+  ([**@simon1hofmann**], [**@grageragarces**])
 
 ### Changed
 
@@ -480,6 +480,7 @@ _📚 Refer to the [GitHub Release Notes] for previous changelogs._
 [**@NiranjanRSoorej06**]: https://github.com/NiranjanRSoorej06
 [**@gautham0104-neitizen**]: https://github.com/gautham0104-neitizen
 [**@witold-andelie**]: https://github.com/witold-andelie
+[**@grageragarces**]: https://github.com/grageragarces
 
 <!-- General links -->
 

@@ -486,6 +486,7 @@ def test_bv() -> None:
     ("benchmark", "size", "kwargs", "message"),
     [
         ("bv", 3, {"hidden_string": "x0"}, "binary string"),
+        ("bv", 3, {"hidden_string": ["1", "0"]}, "binary string"),
         ("qwalk", 3, {"depth": -1}, "nonnegative"),
         ("graphstate", 3, {"degree": 1}, "must be even"),
         ("bmw_quark_cardinality", 3, {"depth": -1}, "nonnegative"),
