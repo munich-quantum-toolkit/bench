@@ -15,7 +15,7 @@ from math import asin, cos, sqrt
 from typing import TYPE_CHECKING, Literal
 
 if TYPE_CHECKING:
-    from qiskit import QuantumCircuit
+    from qiskit.circuit import QuantumCircuit
 
 
 @dataclass(frozen=True)
