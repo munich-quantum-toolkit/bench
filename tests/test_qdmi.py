@@ -147,7 +147,7 @@ def test_braket_ionq() -> None:
 def test_braket_rigetti() -> None:
     """Reject missing RX constraints and preserve all four fixed angles."""
     rx = _operation("rx", 1, 1)
-    device = _device("amazon.braket.rigetti.cepheus-1-108q", rx)
+    device = _device("amazon.braket.rigetti.cepheus-1-108q", rx, _operation("barrier", 0, 0))
     rx.sites.return_value = device.sites()
     with pytest.raises(ValueError, match="parameter domain"):
         get_target_for_qdmi(device)
@@ -157,6 +157,7 @@ def test_braket_rigetti() -> None:
     })
     model = get_target_for_qdmi(device)
     assert "rx" not in model.operation_names
+    assert "barrier" in model.operation_names
     assert model.instruction_supported("rxpi2dg", (1,), parameters=[-pi / 2])
     assert not model.instruction_supported("rxpi2dg", (1,), parameters=[0.1])
 
@@ -171,15 +172,48 @@ def test_unsupported_qdmi_data() -> None:
     device.duration_unit.return_value = None
     with pytest.raises(ValueError, match="duration unit"):
         get_target_for_qdmi(device)
+    device.duration_unit.return_value = "us"
+    cz.fidelity.return_value = 1.01
+    with pytest.raises(ValueError, match="fidelity"):
+        get_target_for_qdmi(device)
+    device.operations.return_value = [cz, cz]
+    with pytest.raises(ValueError, match="Duplicate"):
+        get_target_for_qdmi(device)
+    device.operations.return_value = [_operation("rz", 1, 0)]
+    with pytest.raises(ValueError, match="signature"):
+        get_target_for_qdmi(device)
+    device.operations.return_value = []
+    with pytest.raises(ValueError, match="no supported operations"):
+        get_target_for_qdmi(device)
     device.operations.return_value = [_operation("move", 2, 0)]
     with pytest.raises(ValueError, match="move"):
         get_target_for_qdmi(device)
-    device.id = "iqm.sirius"
     device.qubits_num.return_value = 1
+    with pytest.raises(ValueError, match="one regular site"):
+        get_target_for_qdmi(device)
+    device.id = "iqm.sirius"
     with pytest.raises(ValueError, match="resonator MOVE"):
         get_target_for_qdmi(device)
     with pytest.raises(ValueError, match="Pulser"):
         get_target_for_qdmi(_device("pasqal.fresnel"))
+
+
+def test_invalid_snapshot() -> None:
+    """Reject incompatible schemas and broken links between sites and operations."""
+    data = json.loads(json.dumps(snapshot_device(open_device("mqt.sc.default"))))
+    with pytest.raises(ValueError, match="snapshot version"):
+        target_from_snapshot({**data, "schema_version": 2})
+    data["sites"][0]["index"] = 1
+    with pytest.raises(ValueError, match="qubit indices"):
+        target_from_snapshot(data)
+    data["sites"][0]["index"] = 0
+    placements = data["operations"]["cz"]["placements"]
+    placements.append(placements[0])
+    with pytest.raises(ValueError, match="duplicate operation placement"):
+        target_from_snapshot(data)
+    placements.clear()
+    with pytest.raises(ValueError, match="valid placement"):
+        target_from_snapshot(data)
 
 
 def test_refresh_rejects_credentials(monkeypatch: pytest.MonkeyPatch) -> None:

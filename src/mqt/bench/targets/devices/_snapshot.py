@@ -198,7 +198,7 @@ def target_from_snapshot(data: Snapshot) -> Target:
 
 @cache
 def _read_snapshot(name: str) -> Snapshot:
-    path = files(__package__).joinpath("snapshots", f"{name}.json")
+    path = files("mqt.bench.targets.devices").joinpath("snapshots", f"{name}.json")
     data: Snapshot = json.loads(path.read_text(encoding="utf-8"))
     if data["name"] != name:
         msg = f"Expected a snapshot for {name!r}."
