@@ -12,6 +12,11 @@ that minor releases may include breaking changes.
 
 ## [Unreleased]
 
+### Added
+
+- ✨ Export bound circuits as CUDA-Q Quake MLIR from Python and the CLI
+  ([#1219]) ([**@simon1hofmann**])
+
 ### Changed
 
 - ⚡ Skip graph construction for QAOA circuits with zero layers ([#1210])
@@ -339,6 +344,7 @@ _📚 Refer to the [GitHub Release Notes] for previous changelogs._
 [#1213]: https://github.com/munich-quantum-toolkit/bench/pull/1213
 [#1212]: https://github.com/munich-quantum-toolkit/bench/pull/1212
 [#1211]: https://github.com/munich-quantum-toolkit/bench/pull/1211
+[#1219]: https://github.com/munich-quantum-toolkit/bench/pull/1219
 [#1210]: https://github.com/munich-quantum-toolkit/bench/pull/1210
 [#1209]: https://github.com/munich-quantum-toolkit/bench/pull/1209
 [#1199]: https://github.com/munich-quantum-toolkit/bench/pull/1199

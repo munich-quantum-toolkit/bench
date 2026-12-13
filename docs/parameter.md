@@ -114,6 +114,22 @@ runtime that supports the emitted QIS calls, QIR version, and profile.
 LLVM text includes the MQT Bench header and QIR exporter version. Bitcode
 carries the QIR metadata from MQT Core.
 
+## Quake output
+
+Use `--output-format quake` or `OutputFormat.QUAKE` to export a CUDA-Q Quake
+module as MLIR text. Add `--save` to write a `.mlir` file.
+
+```sh
+mqt-bench --algorithm ghz --num-qubits 3 --level nativegates --target ibm_heron --output-format quake
+mqt-bench --algorithm ghz --num-qubits 3 --level mapped --target iqm_crystal_5 --output-format quake --save
+```
+
+The exporter preserves qubit indices and names each measurement `cN`, where `N`
+is the flattened Qiskit classical bit index. It can decompose gates into
+equivalent operations on the same wires. It omits barriers and global phase.
+Bind all parameters first. Use a distinct classical bit per measurement.
+Classical control flow and timing instructions are unsupported.
+
 ## Native Gate-Set Support
 
 Use `get_target_for_gateset(name, num_qubits)` to construct a native gate-set

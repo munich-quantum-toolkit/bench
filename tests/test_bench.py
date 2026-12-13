@@ -1771,6 +1771,45 @@ def test_write_circuit_qasm(tmp_path: Path, fmt: OutputFormat) -> None:
     assert Operator(restored).equiv(Operator(qc))
 
 
+@pytest.mark.parametrize("level", [BenchmarkLevel.NATIVEGATES, BenchmarkLevel.MAPPED])
+def test_quake_export(level: BenchmarkLevel, tmp_path: Path) -> None:
+    """Keep the original wire indices and classical outputs in a Quake kernel."""
+    target = get_device("iqm_crystal_5") if level == BenchmarkLevel.MAPPED else get_target_for_gateset("ibm_heron", 3)
+    circuit = get_benchmark("ghz", level, 3, target=target)
+    assert save_circuit(circuit, "ghz", level, OutputFormat.QUAKE, target, str(tmp_path))
+    text = (tmp_path / "ghz.mlir").read_text(encoding="utf-8")
+    assert f"quake.alloca !quake.veq<{circuit.num_qubits}>" in text
+    for inst in circuit:
+        if inst.name == "measure":
+            q = circuit.find_bit(inst.qubits[0]).index
+            bit = circuit.find_bit(inst.clbits[0]).index
+            assert f'quake.mz %q{q} name "c{bit}"' in text
+    assert text.count("quake.z [") == 2
+    assert "arith.constant" in text
+
+
+def test_unsupported_quake_export() -> None:
+    """Reject operations that would lose timing or classical information."""
+    circuit = QuantumCircuit(1, 1)
+    circuit.measure(0, 0)
+    circuit.measure(0, 0)
+    with pytest.raises(MQTBenchExporterError, match="distinct classical bit"):
+        write_circuit(circuit, io.StringIO(), BenchmarkLevel.ALG, OutputFormat.QUAKE)
+    circuit = QuantumCircuit(1)
+    circuit.delay(5, 0)
+    with pytest.raises(MQTBenchExporterError, match="delay"):
+        write_circuit(circuit, io.StringIO(), BenchmarkLevel.ALG, OutputFormat.QUAKE)
+    circuit = QuantumCircuit(1)
+    angle = Parameter("theta")
+    circuit.ry(angle, 0)
+    with pytest.raises(MQTBenchExporterError, match="bound parameters"):
+        write_circuit(circuit, io.StringIO(), BenchmarkLevel.ALG, OutputFormat.QUAKE)
+    circuit = QuantumCircuit(1)
+    circuit.ry(float("inf"), 0)
+    with pytest.raises(MQTBenchExporterError, match="finite"):
+        write_circuit(circuit, io.StringIO(), BenchmarkLevel.ALG, OutputFormat.QUAKE)
+
+
 def test_write_circuit_qpy(tmp_path: Path) -> None:
     """Test writing a QPY circuit with header embedded in metadata."""
     qc = get_benchmark_indep("graphstate", 4, seed=42)
@@ -1882,9 +1921,9 @@ def test_stream_mode_mismatch_raises() -> None:
     """Test that stream mode mismatch raises an error."""
     qc = QuantumCircuit(1)
 
-    # Binary stream + QASM → error
-    with pytest.raises(MQTBenchExporterError):
-        write_circuit(qc, io.BytesIO(), BenchmarkLevel.INDEP, fmt=OutputFormat.QASM3)
+    for fmt in (OutputFormat.QASM3, OutputFormat.QUAKE):
+        with pytest.raises(MQTBenchExporterError):
+            write_circuit(qc, io.BytesIO(), BenchmarkLevel.INDEP, fmt=fmt)
 
     # Text stream + QPY → error
     with pytest.raises(MQTBenchExporterError):

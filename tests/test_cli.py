@@ -295,6 +295,15 @@ def test_cli_save_error(tmp_path: Path, script_runner: ScriptRunner) -> None:
     assert target_dir.read_text() == "existing file"
 
 
+def test_cli_quake(script_runner: ScriptRunner) -> None:
+    """A CLI export must parse and verify with the CUDA-Q compiler bindings."""
+    ir = pytest.importorskip("cudaq.mlir.ir")
+    result = _generate(script_runner, "mapped", "ghz", 3, "--target", "iqm_crystal_5", "--output-format", "quake")
+    assert result.success
+    with ir.Context():
+        assert ir.Module.parse(result.stdout).operation.verify()
+
+
 def test_cli_invalid_qir_profile(script_runner: ScriptRunner) -> None:
     """Reject an unknown QIR profile during argument parsing."""
     ret = _generate(script_runner, "alg", "ghz", 5, "--qir-profile", "invalid")
