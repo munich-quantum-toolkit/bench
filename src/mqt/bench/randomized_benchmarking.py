@@ -103,5 +103,5 @@ def run_randomized_benchmarking(
     keys = (length for length in groups for _ in range(num_samples))
     for length, result in zip(keys, results, strict=True):
         bits = result.data.meas
-        survival[length].append(bits.get_int_counts().get(0, 0) / bits.num_shots)
+        survival[length].append(float(np.mean(bits.bitcount() == 0)))
     return survival

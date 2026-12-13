@@ -12,6 +12,7 @@ from __future__ import annotations
 
 from unittest.mock import Mock
 
+import numpy as np
 import pytest
 from qiskit.primitives import BaseSamplerV2, BitArray, DataBin, SamplerPubResult, StatevectorSampler
 from qiskit.quantum_info import Operator
@@ -44,8 +45,10 @@ def test_ideal_survival() -> None:
 def test_sample_order() -> None:
     """Keep distinct survival rates, including samples with no all-zero shots."""
     sampler = Mock(spec=BaseSamplerV2)
+    # Only the low bit of each byte belongs to the one-bit register.
+    samples = [np.array([[2]] * zeros + [[3]] * (4 - zeros), dtype=np.uint8) for zeros in range(4)]
     sampler.run.return_value.result.return_value = [
-        SamplerPubResult(DataBin(meas=BitArray.from_counts({0: zeros, 1: 4 - zeros}))) for zeros in range(4)
+        SamplerPubResult(DataBin(meas=BitArray(sample, 1))) for sample in samples
     ]
     assert run_randomized_benchmarking(sampler, 1, [2, 1], num_samples=2, shots=4) == {1: [0, 0.25], 2: [0.5, 0.75]}
 
