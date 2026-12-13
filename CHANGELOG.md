@@ -12,6 +12,12 @@ that minor releases may include breaking changes.
 
 ## [Unreleased]
 
+### Added
+
+- ✨ Query compact ideal measurement distributions for GHZ, W states,
+  Bernstein-Vazirani, Deutsch-Jozsa, exact phase estimation and Grover ([#1220])
+  ([**@simon1hofmann**])
+
 ### Changed
 
 - ⚡ Skip graph construction for QAOA circuits with zero layers ([#1210])
@@ -339,6 +345,7 @@ _📚 Refer to the [GitHub Release Notes] for previous changelogs._
 [#1213]: https://github.com/munich-quantum-toolkit/bench/pull/1213
 [#1212]: https://github.com/munich-quantum-toolkit/bench/pull/1212
 [#1211]: https://github.com/munich-quantum-toolkit/bench/pull/1211
+[#1220]: https://github.com/munich-quantum-toolkit/bench/pull/1220
 [#1210]: https://github.com/munich-quantum-toolkit/bench/pull/1210
 [#1209]: https://github.com/munich-quantum-toolkit/bench/pull/1209
 [#1199]: https://github.com/munich-quantum-toolkit/bench/pull/1199

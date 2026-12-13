@@ -12,7 +12,7 @@ from __future__ import annotations
 
 from qiskit.circuit import QuantumCircuit
 
-from ._registry import register_benchmark
+from ._registry import record_reference, register_benchmark
 
 
 @register_benchmark("bv", description="Bernstein-Vazirani")
@@ -86,4 +86,5 @@ def create_circuit(num_qubits: int, dynamic: bool = False, hidden_string: str | 
             circuit.measure(i, i - 1)
     circuit.name = "bv"
 
+    record_reference(circuit, "exact", outcome=hidden_string[::-1])
     return circuit

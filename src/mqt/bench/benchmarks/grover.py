@@ -15,7 +15,7 @@ from math import pi, sqrt
 from qiskit.circuit import AncillaRegister, ForLoopOp, QuantumCircuit, QuantumRegister
 from qiskit.circuit.library import grover_operator
 
-from ._registry import register_benchmark
+from ._registry import record_reference, register_benchmark
 
 
 @register_benchmark("grover", description="Grover's Algorithm")
@@ -58,4 +58,5 @@ def create_circuit(num_qubits: int, *, for_loop: bool = False) -> QuantumCircuit
         qc.compose(operator.power(iterations), inplace=True)
     qc.measure_all()
 
+    record_reference(qc, "grover", iterations=iterations)
     return qc

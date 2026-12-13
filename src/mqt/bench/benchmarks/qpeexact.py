@@ -17,7 +17,7 @@ import numpy as np
 from qiskit.circuit import ClassicalRegister, QuantumCircuit, QuantumRegister
 from qiskit.synthesis import synth_qft_full
 
-from ._registry import register_benchmark
+from ._registry import record_reference, register_benchmark
 
 
 @register_benchmark("qpeexact", description="Quantum Phase Estimation (QPE) exactly representable phase")
@@ -66,4 +66,5 @@ def create_circuit(num_qubits: int, seed: int | None = 10) -> QuantumCircuit:
     qc.barrier()
     qc.measure(q, c)
 
+    record_reference(qc, "exact", outcome=f"{theta:0{num_qubits}b}")
     return qc
