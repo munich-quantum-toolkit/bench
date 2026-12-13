@@ -15,8 +15,7 @@ from math import pi
 from random import Random
 from typing import TYPE_CHECKING, NamedTuple
 
-from qiskit import QuantumCircuit
-from qiskit.circuit import Gate
+from qiskit.circuit import Gate, QuantumCircuit
 
 if TYPE_CHECKING:
     from qiskit.circuit import Instruction
