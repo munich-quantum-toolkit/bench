@@ -11,6 +11,7 @@
 from __future__ import annotations
 
 from .devices import get_available_device_names, get_device
+from .devices._qdmi import get_target_for_qdmi
 from .gatesets import (
     get_available_gateset_names,
     get_gateset,
@@ -23,4 +24,5 @@ __all__ = [
     "get_device",
     "get_gateset",
     "get_target_for_gateset",
+    "get_target_for_qdmi",
 ]

@@ -134,9 +134,11 @@ fold angles into this interval.
 
 ## Device Support
 
-Use `get_device(name)` to obtain a target for mapped compilation. The table
-lists the built-in devices. `get_available_device_names()` returns the names
-available in your installation.
+Use `get_device(name)` to obtain a fresh target for mapped compilation.
+`get_available_device_names()` lists the models available in your installation.
+All built-in models work offline. MQT Bench ships versioned JSON snapshots for
+AQT, IonQ, IQM and Rigetti. You can use them without provider packages or
+credentials. Missing calibration values remain `None`.
 
 | Device                     | Architecture                  |
 | -------------------------- | ----------------------------- |
@@ -151,8 +153,26 @@ available in your installation.
 | `quantinuum_h2_56`         | H2, all-to-all                |
 | `rigetti_cepheus_108`      | [Cepheus], 12-by-9 grid       |
 
-See the {doc}`Quickstart <quickstart>` for examples at all four abstraction
-levels.
+To map a circuit to a device you opened through QDMI, pass the device to
+`get_target_for_qdmi()`. This example uses a local model from MQT Core.
+
+```{code-cell} ipython3
+from mqt.bench import BenchmarkLevel, get_benchmark
+from mqt.bench.targets import get_target_for_qdmi
+from mqt.core.qdmi.builtin_driver import open_device
+
+device = open_device("mqt.sc.default")
+target = get_target_for_qdmi(device)
+circuit = get_benchmark("ghz", BenchmarkLevel.MAPPED, 3, target=target)
+print(circuit.count_ops())
+```
+
+The adapter reads hardware properties without submitting a job. It requires one
+site per qubit, numbered from zero, and known placements for each one- or
+two-qubit operation. It preserves directed connections and treats direct IQM CZ
+gates as symmetric. It converts timing values to seconds and reports an error
+for unsupported operations. See the {doc}`Quickstart <quickstart>` for all four
+abstraction levels.
 
 [Cepheus]: https://aws.amazon.com/blogs/quantum-computing/amazon-braket-launches-rigetti-cepheus-1-108q-superconducting-device/
 [fractional gates]: https://quantum.cloud.ibm.com/docs/en/guides/fractional-gates

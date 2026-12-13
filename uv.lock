@@ -41,6 +41,18 @@ wheels = [
 ]
 
 [[package]]
+name = "amazon-braket-qdmi"
+version = "1.4.3"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/32/10/dacc1aa9901d885e44580f72dc248be814c6e156041e13fa839fe2d4ff92/amazon_braket_qdmi-1.4.3.tar.gz", hash = "sha256:23640dcfb0ab203e6dad02fba3924fd7eef05e8a641a02d151c7be801494bb8c", size = 172510, upload-time = "2026-11-24T16:29:48.428Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/87/72/4ff245391df27962a966d3b766021b88e361884e6bc67b9ffaa08e133902/amazon_braket_qdmi-1.4.3-py311-none-macosx_13_0_arm64.whl", hash = "sha256:fd8378f293d3dee30f951957f88735879bf999112b5230cef29a8f3a746ab783", size = 11106614, upload-time = "2026-11-24T16:29:39.073Z" },
+    { url = "https://files.pythonhosted.org/packages/8d/03/5a3c5145fafcc7dbfe5fa11865479f374ee5040ff11b3a0528f5e918025c/amazon_braket_qdmi-1.4.3-py311-none-manylinux_2_27_aarch64.manylinux_2_28_aarch64.whl", hash = "sha256:9eb87ed293e918ffd71e2509f5167713de9a3e35863344743c542570406664b6", size = 10481010, upload-time = "2026-11-24T16:29:42.027Z" },
+    { url = "https://files.pythonhosted.org/packages/0f/6d/3d8fb143152956e8f53eed4e6f9621794cc10a10857583d5c714b68a0012/amazon_braket_qdmi-1.4.3-py311-none-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:74401268acaa8aad189e5e9af68009dbbc1e9febac7530e34f3c4fc1f8be6ffb", size = 11306244, upload-time = "2026-11-24T16:29:44.778Z" },
+    { url = "https://files.pythonhosted.org/packages/62/4c/25cedd50d3b7ab271dcf1ee431df66cd87fcb7fe910bebe3a1c38117788c/amazon_braket_qdmi-1.4.3-py311-none-win_amd64.whl", hash = "sha256:6a1c596eb4d648773e13675be5dc597d700ff4feeac59512c874822cfa743d5c", size = 1503444, upload-time = "2026-11-24T16:29:46.933Z" },
+]
+
+[[package]]
 name = "antlr4-python3-runtime"
 version = "4.13.2"
 source = { registry = "https://pypi.org/simple" }
@@ -1054,6 +1066,21 @@ wheels = [
 ]
 
 [[package]]
+name = "iqm-qdmi"
+version = "1.6.1"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/81/cf/7cec3200a95f230f74d9a0d8efe65fd8b8e345302e6425539cc3f3eb8a47/iqm_qdmi-1.6.1.tar.gz", hash = "sha256:73441770a7e4622b756bc73a1b2ce12c2815b9e89f7ac4028310adf617fc7b67", size = 232075, upload-time = "2026-11-16T00:04:46.999Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/8f/59/46fb284fe364ba22677410c04abd4290ae4f0cd2c85a4091ea87e25ce1b5/iqm_qdmi-1.6.1-py311-none-macosx_13_0_arm64.whl", hash = "sha256:d9147e9661f7a7a0f53160ac4edcc2367a54c36f3ebf3928cc29d26aea47bb7a", size = 271529, upload-time = "2026-11-16T00:04:34.787Z" },
+    { url = "https://files.pythonhosted.org/packages/0a/1c/2968316a3f008cb145b3bc9c5f509bcffae1fed6d94c2214d6f2c49a0f89/iqm_qdmi-1.6.1-py311-none-manylinux_2_28_aarch64.whl", hash = "sha256:cd0c1c9c632b9d30f39bf52b817636ceea47a3b156f2ddd804629add73c29eb9", size = 3240037, upload-time = "2026-11-16T00:04:36.812Z" },
+    { url = "https://files.pythonhosted.org/packages/ed/e3/ba2c3a4980ea4ab9651cd89663636abe379a38209655ec710d51da06aa2c/iqm_qdmi-1.6.1-py311-none-manylinux_2_28_x86_64.whl", hash = "sha256:a318984812c1b761f7fb7d1670b4d79ec1b30278e0c32f30478a82dc4f933fd0", size = 3505215, upload-time = "2026-11-16T00:04:38.348Z" },
+    { url = "https://files.pythonhosted.org/packages/8d/a5/c75e236356359cfe956e807ae24a828f3f755b06b56c1baeea56f0a205d7/iqm_qdmi-1.6.1-py311-none-musllinux_1_2_aarch64.whl", hash = "sha256:9f0b2c2f1e6ee8a3a000a858a12fc6ef4768a0a4189a47e0228ea5e89c2dd9c0", size = 4275636, upload-time = "2026-11-16T00:04:40.528Z" },
+    { url = "https://files.pythonhosted.org/packages/8d/53/82d593a60943262b22cebde2813441462378c0378b271dd528cdd0e4ac69/iqm_qdmi-1.6.1-py311-none-musllinux_1_2_x86_64.whl", hash = "sha256:884d99987b525d796b66ba56771ddb099d2b44c374dfdde9a0913b5a6c452c41", size = 4067554, upload-time = "2026-11-16T00:04:42.499Z" },
+    { url = "https://files.pythonhosted.org/packages/b7/b9/551e510d4839b72e3a27368f9f027f546be8c7b9784f51dbc9f680472504/iqm_qdmi-1.6.1-py311-none-win_amd64.whl", hash = "sha256:582b47c18371b5f880608c73888c4e5de1ff98c8a52b6e4e93975005cc3abb3b", size = 535720, upload-time = "2026-11-16T00:04:44.142Z" },
+    { url = "https://files.pythonhosted.org/packages/54/38/c51483604b9ca69ed0fe30e934122d12a4cac2ce5cdc7e8dfea39c0e5c3a/iqm_qdmi-1.6.1-py311-none-win_arm64.whl", hash = "sha256:402f3742f5d61ad4c56d104aefea52291141a6a1a476dbac1aee131a95da0835", size = 511085, upload-time = "2026-11-16T00:04:45.697Z" },
+]
+
+[[package]]
 name = "jedi"
 version = "0.20.1"
 source = { registry = "https://pypi.org/simple" }
@@ -1594,6 +1621,10 @@ docs = [
     { name = "sphinxcontrib-bibtex" },
     { name = "sphinxext-opengraph" },
 ]
+snapshots = [
+    { name = "amazon-braket-qdmi" },
+    { name = "iqm-qdmi" },
+]
 test = [
     { name = "pytest" },
     { name = "pytest-console-scripts" },
@@ -1635,6 +1666,10 @@ docs = [
     { name = "sphinx-llm", specifier = ">=1" },
     { name = "sphinxcontrib-bibtex", specifier = ">=2.7" },
     { name = "sphinxext-opengraph", specifier = ">=0.13" },
+]
+snapshots = [
+    { name = "amazon-braket-qdmi", specifier = "==1.4.3" },
+    { name = "iqm-qdmi", specifier = "==1.6.1" },
 ]
 test = [
     { name = "pytest", specifier = ">=9.0.1" },

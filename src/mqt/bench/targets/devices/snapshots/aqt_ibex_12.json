@@ -1,0 +1,30 @@
+{
+  "schema_version": 1,
+  "name": "aqt_ibex_12",
+  "source": {
+    "name": "MQT Bench, Amazon Braket mean calibration, 2026-10-02"
+  },
+  "num_qubits": 12,
+  "sites": null,
+  "duration_unit": "s",
+  "duration_scale_factor": 1,
+  "coupling_map": "all-to-all",
+  "operations": {
+    "r": {
+      "duration": 4.5e-5,
+      "error": null
+    },
+    "rz": {
+      "duration": 0,
+      "error": 0
+    },
+    "measure": {
+      "duration": 0.001,
+      "error": null
+    },
+    "rxx": {
+      "duration": 0.000335,
+      "error": 0.017
+    }
+  }
+}

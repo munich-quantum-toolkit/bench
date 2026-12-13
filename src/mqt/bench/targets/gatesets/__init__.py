@@ -103,7 +103,7 @@ def get_gateset(gateset_name: str) -> list[str]:
     return get_gateset_by_name(gateset_name)
 
 
-def _lazy_custom_gates() -> dict[str, Callable[[], Gate]]:
+def custom_gate_factories() -> dict[str, Callable[[], Gate]]:
     """Import custom gates only when needed."""
     from .ionq import GPI2Gate, GPIGate  # ruff:ignore[import-outside-top-level]
 
@@ -121,7 +121,7 @@ def get_target_for_gateset(name: str, num_qubits: int) -> Target:
     """Return a native gate-set target without hardware constraints."""
     target = Target(description=name, num_qubits=num_qubits)
     standard_gates = get_standard_gate_name_mapping()
-    custom_factory = _lazy_custom_gates()
+    custom_factory = custom_gate_factories()
     for gate_name in dict.fromkeys([*get_gateset(name), "reset", "delay", "measure"]):
         if name == "ibm_heron_fractional" and gate_name in {"rx", "rzz"}:
             continue
