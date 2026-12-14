@@ -43,6 +43,7 @@ class OutputFormat(StrEnum):
     QPY = "qpy"
     QIR = "qir"
     QIR_BITCODE = "qir-bitcode"
+    QUAKE = "quake"
 
     def extension(self) -> str:
         """Return the canonical filename extension for this format."""
@@ -50,6 +51,8 @@ class OutputFormat(StrEnum):
             return "qasm"
         if self is OutputFormat.QIR:
             return "ll"
+        if self is OutputFormat.QUAKE:
+            return "mlir"
         return "bc" if self is OutputFormat.QIR_BITCODE else self.value
 
 
@@ -175,7 +178,7 @@ def write_circuit(
 
     Arguments:
         qc: The QuantumCircuit to export
-        destination: File path including the extension, text stream for OpenQASM or LLVM text,
+        destination: File path including the extension, text stream for OpenQASM, Quake or LLVM text,
             or binary stream for QPY or QIR bitcode.
         level: The level of the circuit (e.g., BenchmarkLevel.MAPPED)
         fmt: Desired output format
@@ -211,6 +214,19 @@ def write_circuit(
             if "options" in compiler_info:
                 header += f"// Compiler options: {json.dumps(compiler_info['options'], sort_keys=True)}\n"
             header += "\n"
+
+    if fmt is OutputFormat.QUAKE:
+        from ._quake import circuit_to_quake  # ruff:ignore[import-outside-top-level]
+
+        if not isinstance(destination, TextIOBase):
+            msg = "Quake output requires a *text* stream."
+            raise MQTBenchExporterError(msg)
+        try:
+            destination.write(header + circuit_to_quake(qc))
+        except Exception as exc:
+            msg = f"Failed to write Quake output. (Original error: {exc})"
+            raise MQTBenchExporterError(msg) from exc
+        return
 
     if fmt in (OutputFormat.QIR, OutputFormat.QIR_BITCODE):
         binary = fmt is OutputFormat.QIR_BITCODE

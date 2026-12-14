@@ -17,6 +17,8 @@ that minor releases may include breaking changes.
 - ✨ Map benchmarks to open QDMI devices with `get_target_for_qdmi()`. Load
   offline snapshots with `get_device()`, including IonQ Forte Enterprise and the
   logical IQM Sirius model ([#1216]) ([**@simon1hofmann**])
+- ✨ Export bound circuits as CUDA-Q Quake MLIR from Python and the CLI
+  ([#1219]) ([**@simon1hofmann**])
 - ✨ Generate synthetic routing benchmarks with a known optimal layout and depth
   for a Qiskit target ([#1218]) ([**@simon1hofmann**])
 - ✨ Generate Clifford sequences and measure survival probabilities with a
@@ -346,6 +348,7 @@ _📚 Refer to the [GitHub Release Notes] for previous changelogs._
 
 <!-- PR links (sorted by PR number in descending order) -->
 
+[#1219]: https://github.com/munich-quantum-toolkit/bench/pull/1219
 [#1218]: https://github.com/munich-quantum-toolkit/bench/pull/1218
 [#1217]: https://github.com/munich-quantum-toolkit/bench/pull/1217
 [#1216]: https://github.com/munich-quantum-toolkit/bench/pull/1216
