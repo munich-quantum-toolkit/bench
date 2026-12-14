@@ -134,10 +134,9 @@ fold angles into this interval.
 
 ## Synthetic routing benchmarks
 
-Use `generate_routing_benchmark` to test a router on a device with a known
-solution. The generator chooses native gates on disjoint sites in each layer and
-permutes the wires. Give the circuit to the router and keep the layout for
-comparison.
+Use `generate_routing_benchmark` to test a router on a circuit with a known
+optimal layout. MQT Bench hides the layout by randomly permuting the wires. Give
+the circuit to the router and keep the layout for comparison.
 
 ```{code-cell} ipython3
 from mqt.bench.synthetic import generate_routing_benchmark
@@ -152,12 +151,22 @@ mapped = transpile(
 print(mapped.depth())
 ```
 
-Each layer uses one common wire. Its chain of operations requires at least the
-requested depth when routing preserves gate order on each wire. The returned
-layout achieves this depth without swaps. Gate cancellation, resynthesis and
-changes in gate order fall outside this guarantee. The generator uses one- and
-two-qubit gates and binds free parameters to pi/4 when the target accepts that
-angle.
+MQT Bench adapts the depth guarantee from [QUEKO, Algorithm 1]. In QUEKO, each
+gate in the chain shares a qubit with the previous gate. The shared qubit can
+change along the chain. QUEKO then adds gates to reach specified densities of
+one- and two-qubit gates.
+
+MQT Bench fixes one wire for the whole chain. In each layer it first places a
+gate on that wire, then adds native gates on disjoint sites until no more fit.
+The available placements determine the gate densities. The generator binds free
+parameters to pi/4 when the target accepts that angle.
+
+In this example, ten gates act on the same wire, so a router that preserves the
+gates and their order needs at least ten layers. The returned layout achieves
+this depth without swaps. The guarantee excludes gate cancellation and
+resynthesis.
+
+[QUEKO, Algorithm 1]: https://arxiv.org/pdf/2002.09783#page=9
 
 ## Device Support
 
