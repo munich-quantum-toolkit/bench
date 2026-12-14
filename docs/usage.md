@@ -33,6 +33,31 @@ print(qc.draw(output="text"))
 
 Further examples can be found in the {doc}`quickstart` guide.
 
+### Randomized benchmarking
+
+Each sample starts with a random sequence of Clifford gates. At each requested
+length, MQT Bench appends the inverse of the sequence so far. The ideal output
+is all zeros. To inspect or export the circuits without running them, use
+`generate_rb_circuits(2, [1, 4, 8])` from `mqt.bench.randomized_benchmarking`.
+
+The following example runs a local Qiskit sampler. Each value is the fraction of
+shots that returned all zeros for one sequence.
+
+```{code-cell} ipython3
+from mqt.bench.randomized_benchmarking import run_randomized_benchmarking
+from qiskit.primitives import StatevectorSampler
+
+survival = run_randomized_benchmarking(
+    StatevectorSampler(), 2, [1, 4, 8], num_samples=3, shots=128, seed=7
+)
+print(survival)
+```
+
+For hardware, pass a V2 sampler and a `pass_manager` that maps every sequence to
+the same physical qubits. Keep the barriers between Cliffords. The sampler runs
+one job with `len(lengths) * num_samples` circuits. Estimating the error per
+Clifford requires fitting the survival curve across lengths.
+
 ## Usage via the Command Line Interface (CLI)
 
 Installing MQT Bench provides the `mqt-bench` command. To try it in an isolated
