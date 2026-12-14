@@ -96,8 +96,8 @@ def test_iqm_snapshot(scale: float | None, tick: float) -> None:
     rotation.sites.return_value = [second]
     rotation.duration.return_value = 0
     device.coupling_map.return_value = cz.site_pairs.return_value = [(second, first)]
-    cz.duration.side_effect = lambda *args: None if args else 200
-    cz.fidelity.side_effect = lambda *args: 0.997 if args else 0.99
+    cz.duration.side_effect = lambda sites=(), _params=(): None if sites else 200
+    cz.fidelity.side_effect = lambda sites=(), _params=(): 0.997 if sites else 0.99
     data = json.loads(json.dumps(snapshot_device(device)))
     assert data["source"]["calibration_set_id"] == "calibration-id"
     assert data["sites"][1]["name"] == "QB2"
@@ -135,13 +135,13 @@ def test_ibm_capabilities() -> None:
         assert not target.instruction_supported("rzz", (0, 1), parameters=[pi])
 
 
-@pytest.mark.parametrize("standard", [True, False])
-def test_braket_ionq(*, standard: bool) -> None:
-    """Read homogeneous placements and ZZ limits from standard or legacy properties."""
+@pytest.mark.parametrize(
+    ("device_id", "standard"), [("amazon.braket.ionq.forte-1", True), ("amazon.braket.default", False)]
+)
+def test_braket_ionq(device_id: str, *, standard: bool) -> None:
+    """Map Forte through a named device or an ARN with either QDMI property format."""
     zz = _operation("zz", 2, 1)
-    device = _device(
-        "amazon.braket.ionq.forte-1", _operation("gpi", 1, 1), _operation("gpi2", 1, 1), zz, _operation("measure", 1, 0)
-    )
+    device = _device(device_id, _operation("gpi", 1, 1), _operation("gpi2", 1, 1), zz, _operation("measure", 1, 0))
     device.duration_unit.return_value = device.duration_scale_factor.return_value = None
     for site in device.sites():
         site.t1.return_value = None
@@ -166,7 +166,7 @@ def test_braket_ionq(*, standard: bool) -> None:
 
 @pytest.mark.parametrize("standard", [True, False])
 def test_braket_rigetti(*, standard: bool) -> None:
-    """Reject missing RX constraints and preserve all four fixed angles."""
+    """Preserve fixed RX angles and their device-wide and site-specific calibrations."""
     rx = _operation("rx", 1, 1)
     device = _device("amazon.braket.rigetti.cepheus-1-108q", rx, _operation("barrier", 0, 0))
     rx.sites.return_value = device.sites()
@@ -182,11 +182,23 @@ def test_braket_rigetti(*, standard: bool) -> None:
             "schema": "mqt.operation-parameters.v1",
             "alternatives": [{"fixed": [angle]} for angle in angles],
         }).encode()
+    first, second = device.sites()
+    durations = {((), pi): 50, ((first,), pi): 48, ((), pi / 2): 25}
+    fidelities = {((), -pi): 0.99, ((second,), -pi): 0.98, ((), -pi / 2): 0.995}
+    rx.duration.side_effect = lambda sites=(), params=(): durations.get((tuple(sites), *params))
+    rx.fidelity.side_effect = lambda sites=(), params=(): fidelities.get((tuple(sites), *params))
     model = get_target_for_qdmi(device)
     assert "rx" not in model.operation_names
     assert "barrier" in model.operation_names
     assert model.instruction_supported("rxpi2dg", (1,), parameters=[-pi / 2])
     assert not model.instruction_supported("rxpi2dg", (1,), parameters=[0.1])
+    assert model["rxpi"][0,].duration == pytest.approx(48e-9)
+    assert model["rxpi"][1,].duration == pytest.approx(50e-9)
+    assert model["rxpi2"][0,].duration == pytest.approx(25e-9)
+    assert model["rxpidg"][0,].error == pytest.approx(0.01)
+    assert model["rxpidg"][1,].error == pytest.approx(0.02)
+    assert model["rxpi2dg"][1,].error == pytest.approx(0.005)
+    assert model["rxpi"][0,].error is None
 
 
 def test_unsupported_qdmi_data() -> None:

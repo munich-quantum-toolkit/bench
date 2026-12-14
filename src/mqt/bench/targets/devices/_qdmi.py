@@ -13,7 +13,7 @@ from __future__ import annotations
 import json
 from itertools import permutations
 from math import pi
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Literal
 
 from ._snapshot import Operation, Placement, Snapshot, device_instruction, target_from_snapshot
 
@@ -25,10 +25,23 @@ _ALIASES = {"prx": "r", "xx": "rxx", "zz": "rzz", "cnot": "cx", "i": "id"}
 _FIXED_RX = {"rxpi": pi, "rxpidg": -pi, "rxpi2": pi / 2, "rxpi2dg": -pi / 2}
 
 
-def _read_operation(
-    op: Device.Operation, width: int, sites: list[Device.Site], *, all_to_all: bool, homogeneous: bool
-) -> Operation:
-    """Preserve ordered placements and omit only redundant uniform values."""
+def _read_operations(
+    op: Device.Operation,
+    raw: str,
+    sites: list[Device.Site],
+    *,
+    provider: str,
+    all_to_all: bool,
+    homogeneous: bool,
+) -> dict[str, Operation]:
+    """Share the placements across variants, but read each fixed angle's calibration."""
+    name = _ALIASES.get(raw, raw)
+    gate = device_instruction(name)
+    width = op.qubits_num()
+    if width is None or width != gate.num_qubits or op.parameters_num() != len(gate.params):
+        msg = f"Unsupported QDMI operation or signature {raw!r}."
+        raise ValueError(msg)
+
     singles = op.sites() if width == 1 else None
     locations = [(site,) for site in singles] if singles is not None else (op.site_pairs() if width == 2 else None)
     if locations:
@@ -36,21 +49,35 @@ def _read_operation(
     else:
         everywhere = getattr(op, "is_applicable_everywhere", lambda: None)()
         if everywhere is False or (everywhere is None and not homogeneous):
-            msg = f"Missing placement information for {op.name()!r}."
+            msg = f"Missing placement information for {raw!r}."
             raise ValueError(msg)
         global_scope = width == 1 or all_to_all
-    duration, fidelity = op.duration(), op.fidelity()
-    operation: Operation = {"source_name": op.name(), "duration": duration, "fidelity": fidelity}
-    placements: list[Placement] = [
-        {"sites": [s.index() for s in args], "duration": op.duration(args), "fidelity": op.fidelity(args)}
-        for args in locations or permutations(sites, width)
-    ]
-    if not global_scope or any(p["duration"] != duration or p["fidelity"] != fidelity for p in placements):
-        operation["placements"] = placements
-    return operation
+
+    def calibrated(params: tuple[float, ...] = ()) -> Operation:
+        duration, fidelity = op.duration((), params), op.fidelity((), params)
+        operation: Operation = {"source_name": raw, "duration": duration, "fidelity": fidelity}
+        placements: list[Placement] = [
+            {
+                "sites": [s.index() for s in args],
+                "duration": op.duration(args, params),
+                "fidelity": op.fidelity(args, params),
+            }
+            for args in locations or permutations(sites, width)
+        ]
+        if not global_scope or any(p["duration"] != duration or p["fidelity"] != fidelity for p in placements):
+            operation["placements"] = placements
+        return operation
+
+    domain = _parameter_domain(op, provider, name)
+    if domain == "fixed_rx":
+        return {alias: calibrated((angle,)) for alias, angle in _FIXED_RX.items()}
+    operation = calibrated()
+    if domain == "bounded_rzz":
+        operation["angle_bounds"] = [(0, pi / 2)]
+    return {name: operation}
 
 
-def _gate_variants(op: Device.Operation, provider: str, name: str, operation: Operation) -> dict[str, Operation]:
+def _parameter_domain(op: Device.Operation, provider: str, name: str) -> Literal["fixed_rx", "bounded_rzz"] | None:
     """Apply MQT parameter domains even when a manifest renames a device."""
     from mqt.core.qdmi import CustomProperty  # ruff:ignore[import-outside-top-level]
 
@@ -63,7 +90,7 @@ def _gate_variants(op: Device.Operation, provider: str, name: str, operation: Op
         raw = op.query_custom_property(CustomProperty.CUSTOM2, bytes)
         required = (provider, name) in {("ibm", "rzz"), ("ionq", "rzz"), ("rigetti", "rx")}
         if not required and (not raw or b"mqt.operation-parameters" not in raw):
-            return {name: operation}
+            return None
         metadata = json.loads(raw.rstrip(b"\0")) if raw else {}
         alternatives = None
         if isinstance(metadata, dict) and metadata.get("schema") == "mqt.operation-parameters.v1":
@@ -75,10 +102,9 @@ def _gate_variants(op: Device.Operation, provider: str, name: str, operation: Op
         )
         bounded_rzz = alternatives == [{"bounds": [[0, pi / 2]]}]
     if name == "rx" and fixed_rx:
-        return dict.fromkeys(_FIXED_RX, operation)
+        return "fixed_rx"
     if name == "rzz" and bounded_rzz:
-        operation["angle_bounds"] = [(0, pi / 2)]
-        return {name: operation}
+        return "bounded_rzz"
     msg = f"Missing or unsupported {provider} parameter domain for {op.name()!r}."
     raise ValueError(msg)
 
@@ -140,17 +166,10 @@ def snapshot_device(device: Device) -> Snapshot:
         if raw == "barrier":
             data["barrier"] = True
             continue
-        name = _ALIASES.get(raw, raw)
-        gate = device_instruction(name)
-        width = op.qubits_num()
-        if width is None or width != gate.num_qubits or op.parameters_num() != len(gate.params):
-            msg = f"Unsupported QDMI operation or signature {raw!r}."
-            raise ValueError(msg)
-        operation = _read_operation(op, width, sites, all_to_all=all_to_all, homogeneous=homogeneous)
-        if device.id.startswith("iqm.") and name == "cz":
+        variants = _read_operations(op, raw, sites, provider=provider, all_to_all=all_to_all, homogeneous=homogeneous)
+        if device.id.startswith("iqm.") and raw == "cz":
             # Direct IQM lists each symmetric CZ link once.
-            operation["symmetric"] = True
-        variants = _gate_variants(op, provider, name, operation)
+            variants["cz"]["symmetric"] = True
         if operations.keys() & variants.keys():
             msg = f"Duplicate QDMI operation {raw!r}."
             raise ValueError(msg)
@@ -158,7 +177,9 @@ def snapshot_device(device: Device) -> Snapshot:
     if not operations:
         msg = "Device has no supported operations."
         raise ValueError(msg)
-    if braket and (provider == "ionq" or (provider == "aqt" and "rz" in operations)):
+    # Braket accepts an ARN override even for named devices.
+    forte = {"gpi", "gpi2", "rzz"} <= operations.keys() and "angle_bounds" in operations["rzz"]
+    if braket and (forte or (provider == "aqt" and "rz" in operations)):
         # Record the MQT Bench frame convention separately from provider data.
         data["virtual_rz"] = True
     return data
