@@ -78,9 +78,11 @@ def get_reference_spec(circuit: QuantumCircuit) -> ReferenceSpec:
         ValueError: If the benchmark has no reference or the circuit is
             mirrored, encoded or has a different classical width.
     """
-    generation = circuit.metadata.get("mqt_bench_generation", {})
+    generation = circuit.metadata.get("mqt_bench_generation")
+    if not isinstance(generation, dict):
+        generation = {}
     reference = generation.get("reference")
-    if not reference or generation.get("mirror") or generation.get("encoding"):
+    if not isinstance(reference, dict) or not reference or generation.get("mirror") or generation.get("encoding"):
         msg = "No ideal reference is available for this circuit."
         raise ValueError(msg)
     width = reference["num_bits"]

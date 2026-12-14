@@ -11,6 +11,7 @@
 from __future__ import annotations
 
 import json
+from collections import UserDict
 from typing import Literal
 
 import pytest
@@ -75,13 +76,16 @@ def test_wide_grover() -> None:
     assert reference.probability("0" * 100) == 0
 
 
-def test_custom_factory_reference(monkeypatch: pytest.MonkeyPatch) -> None:
+@pytest.mark.parametrize("record_type", [dict, UserDict])
+def test_custom_factory_reference(monkeypatch: pytest.MonkeyPatch, record_type: type[dict | UserDict]) -> None:
     """A custom circuit can change the ideal outcome without changing the measured width."""
     template = create_circuit("ghz", 2)
     template.remove_final_measurements()
     template.x(0)
     template.measure_all()
-    template.metadata["mqt_bench_generation"]["variant"] = "flipped"
+    template.metadata["mqt_bench_generation"] = record_type(
+        template.metadata["mqt_bench_generation"], variant="flipped"
+    )
     monkeypatch.setattr("mqt.bench.benchmarks._registry._REGISTRY", {})
     register_benchmark("flipped_ghz")(lambda _: template)
 
@@ -110,3 +114,7 @@ def test_unavailable_reference() -> None:
     circuit.metadata["mqt_bench_generation"]["reference"]["model"] = "unknown"
     with pytest.raises(ValueError, match="Unsupported"):
         get_reference_spec(circuit)
+    for invalid in (None, {"reference": "ghz"}):
+        circuit.metadata["mqt_bench_generation"] = invalid
+        with pytest.raises(ValueError, match="No ideal reference"):
+            get_reference_spec(circuit)
