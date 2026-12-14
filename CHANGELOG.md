@@ -17,6 +17,8 @@ that minor releases may include breaking changes.
 - ✨ Map benchmarks to open QDMI devices with `get_target_for_qdmi()`. Load
   offline snapshots with `get_device()`, including IonQ Forte Enterprise and the
   logical IQM Sirius model ([#1216]) ([**@simon1hofmann**])
+- ✨ Generate Clifford sequences and measure survival probabilities with a
+  Qiskit V2 sampler ([#1217]) ([**@simon1hofmann**])
 
 ### Changed
 
@@ -346,6 +348,7 @@ _📚 Refer to the [GitHub Release Notes] for previous changelogs._
 [#1213]: https://github.com/munich-quantum-toolkit/bench/pull/1213
 [#1212]: https://github.com/munich-quantum-toolkit/bench/pull/1212
 [#1211]: https://github.com/munich-quantum-toolkit/bench/pull/1211
+[#1217]: https://github.com/munich-quantum-toolkit/bench/pull/1217
 [#1210]: https://github.com/munich-quantum-toolkit/bench/pull/1210
 [#1209]: https://github.com/munich-quantum-toolkit/bench/pull/1209
 [#1199]: https://github.com/munich-quantum-toolkit/bench/pull/1199
