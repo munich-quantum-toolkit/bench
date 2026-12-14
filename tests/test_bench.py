@@ -23,6 +23,7 @@ from typing import TYPE_CHECKING, Any, Literal, NoReturn, cast
 import networkx as nx
 import numpy as np
 import pytest
+from mqt.core.mlir import QCProgram
 from qiskit import QuantumCircuit, qasm2, qasm3, qpy
 from qiskit.circuit import (
     Barrier,
@@ -1772,6 +1773,79 @@ def test_write_circuit_qasm(tmp_path: Path, fmt: OutputFormat) -> None:
     assert Operator(restored).equiv(Operator(qc))
 
 
+@pytest.mark.parametrize("level", [BenchmarkLevel.NATIVEGATES, BenchmarkLevel.MAPPED])
+def test_quake_export(level: BenchmarkLevel, tmp_path: Path) -> None:
+    """Keep the original wire indices and classical outputs in a Quake kernel."""
+    target = get_device("iqm_crystal_5") if level == BenchmarkLevel.MAPPED else get_target_for_gateset("ibm_heron", 3)
+    circuit = get_benchmark("ghz", level, 3, target=target)
+    assert save_circuit(circuit, "ghz", level, OutputFormat.QUAKE, target, str(tmp_path))
+    text = (tmp_path / "ghz.mlir").read_text(encoding="utf-8")
+    assert f'"quake.alloca"() : () -> !quake.veq<{circuit.num_qubits}>' in text
+    for inst in circuit:
+        if inst.name == "measure":
+            q = circuit.find_bit(inst.qubits[0]).index
+            bit = circuit.find_bit(inst.clbits[0]).index
+            assert f'"quake.mz"(%q{q}) <{{registerName = "c{bit}"}}>' in text
+    assert text.count('"quake.z"') == text.count("array<i32: 0, 1, 1>") == 2
+    assert "arith.constant" in text
+    if hasattr(QCProgram, "from_quake"):
+        restored = QCProgram.from_quake(text).to_qiskit()
+        restored.remove_final_measurements()
+        circuit.remove_final_measurements()
+        assert Operator(restored).equiv(Operator(circuit))
+
+
+def test_quake_gate_modifiers() -> None:
+    """Distinguish a controlled gate from a two-target gate and retain the adjoint."""
+    circuit = QuantumCircuit(2)
+    circuit.reset(0)
+    circuit.sdg(1)
+    circuit.cx(1, 0)
+    circuit.swap(0, 1)
+    output = io.StringIO()
+    write_circuit(circuit, output, BenchmarkLevel.ALG, OutputFormat.QUAKE)
+    text = output.getvalue()
+    assert '"quake.reset"(%q0)' in text
+    assert '"quake.s"(%q1) <{is_adj,' in text
+    assert '"quake.x"(%q1, %q0) <{operandSegmentSizes = array<i32: 0, 1, 1>}' in text
+    assert '"quake.swap"(%q0, %q1) <{operandSegmentSizes = array<i32: 0, 0, 2>}' in text
+
+
+@pytest.mark.parametrize("name", ["x", "id", "barrier"])
+def test_quake_custom_gate(name: str) -> None:
+    """A custom gate must never acquire the meaning of its name."""
+    custom = QuantumCircuit(1, name=name)
+    custom.h(0)
+    wrapper = QuantumCircuit(1, name="wrapper")
+    wrapper.append(custom.to_gate(), [0])
+    circuit = QuantumCircuit(1)
+    circuit.append(wrapper.to_gate(), [0])
+    with pytest.raises(MQTBenchExporterError, match="custom instruction"):
+        write_circuit(circuit, io.StringIO(), BenchmarkLevel.ALG, OutputFormat.QUAKE)
+
+
+def test_unsupported_quake_export() -> None:
+    """Reject operations that would lose timing or classical information."""
+    circuit = QuantumCircuit(1, 1)
+    circuit.measure(0, 0)
+    circuit.measure(0, 0)
+    with pytest.raises(MQTBenchExporterError, match="distinct classical bit"):
+        write_circuit(circuit, io.StringIO(), BenchmarkLevel.ALG, OutputFormat.QUAKE)
+    circuit = QuantumCircuit(1)
+    circuit.delay(5, 0)
+    with pytest.raises(MQTBenchExporterError, match="delay"):
+        write_circuit(circuit, io.StringIO(), BenchmarkLevel.ALG, OutputFormat.QUAKE)
+    circuit = QuantumCircuit(1)
+    angle = Parameter("theta")
+    circuit.ry(angle, 0)
+    with pytest.raises(MQTBenchExporterError, match="bound parameters"):
+        write_circuit(circuit, io.StringIO(), BenchmarkLevel.ALG, OutputFormat.QUAKE)
+    circuit = QuantumCircuit(1)
+    circuit.ry(float("inf"), 0)
+    with pytest.raises(MQTBenchExporterError, match="finite"):
+        write_circuit(circuit, io.StringIO(), BenchmarkLevel.ALG, OutputFormat.QUAKE)
+
+
 def test_write_circuit_qpy(tmp_path: Path) -> None:
     """Test writing a QPY circuit with header embedded in metadata."""
     qc = get_benchmark_indep("graphstate", 4, seed=42)
@@ -1883,9 +1957,9 @@ def test_stream_mode_mismatch_raises() -> None:
     """Test that stream mode mismatch raises an error."""
     qc = QuantumCircuit(1)
 
-    # Binary stream + QASM → error
-    with pytest.raises(MQTBenchExporterError):
-        write_circuit(qc, io.BytesIO(), BenchmarkLevel.INDEP, fmt=OutputFormat.QASM3)
+    for fmt in (OutputFormat.QASM3, OutputFormat.QUAKE):
+        with pytest.raises(MQTBenchExporterError):
+            write_circuit(qc, io.BytesIO(), BenchmarkLevel.INDEP, fmt=fmt)
 
     # Text stream + QPY → error
     with pytest.raises(MQTBenchExporterError):

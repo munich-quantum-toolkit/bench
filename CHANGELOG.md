@@ -17,6 +17,8 @@ that minor releases may include breaking changes.
 - ✨ Query compact ideal measurement distributions for GHZ, W states,
   Bernstein-Vazirani, Deutsch-Jozsa, exact phase estimation and Grover ([#1220])
   ([**@simon1hofmann**], [**@grageragarces**])
+- ✨ Export bound circuits as CUDA-Q Quake MLIR from Python and the CLI
+  ([#1219]) ([**@simon1hofmann**])
 - ✨ Generate synthetic routing benchmarks with a known optimal layout and depth
   for a Qiskit target ([#1218]) ([**@simon1hofmann**])
 - ✨ Generate Clifford sequences and measure survival probabilities with a
@@ -347,6 +349,7 @@ _📚 Refer to the [GitHub Release Notes] for previous changelogs._
 <!-- PR links (sorted by PR number in descending order) -->
 
 [#1220]: https://github.com/munich-quantum-toolkit/bench/pull/1220
+[#1219]: https://github.com/munich-quantum-toolkit/bench/pull/1219
 [#1218]: https://github.com/munich-quantum-toolkit/bench/pull/1218
 [#1217]: https://github.com/munich-quantum-toolkit/bench/pull/1217
 [#1213]: https://github.com/munich-quantum-toolkit/bench/pull/1213
