@@ -19,6 +19,7 @@ from unittest.mock import Mock
 import pytest
 from mqt.core.qdmi import CustomProperty, Device
 from mqt.core.qdmi.builtin_driver import open_device
+from qiskit import QuantumCircuit
 
 from mqt.bench import BenchmarkLevel, get_benchmark
 from mqt.bench.targets import get_target_for_qdmi
@@ -162,6 +163,18 @@ def test_braket_ionq(device_id: str, *, standard: bool) -> None:
     assert model["rz"][0,].error == 0
     circuit = get_benchmark("ghz", BenchmarkLevel.MAPPED, 2, target=model)
     assert circuit.count_ops()["rzz"] == 1
+
+
+@pytest.mark.parametrize("device_id", ["amazon.braket.aqt.ibex-q1", "amazon.braket.default"])
+def test_braket_aqt(device_id: str) -> None:
+    """IBEX virtual Z rotations take no time through either Braket entry point."""
+    device = _device(device_id, _operation("prx", 1, 2), _operation("xx", 2, 1), _operation("rz", 1, 1))
+    device.query_custom_property.return_value = b"mqt.compiler-target.v1:all-to-all-homogeneous"
+    target = get_target_for_qdmi(device)
+    circuit = QuantumCircuit(1)
+    circuit.rz(0.7, 0)
+    assert circuit.estimate_duration(target, unit="s") == 0
+    assert target["rz"][0,].error == 0
 
 
 @pytest.mark.parametrize("standard", [True, False])

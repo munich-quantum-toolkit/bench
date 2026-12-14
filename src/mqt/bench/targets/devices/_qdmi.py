@@ -179,7 +179,8 @@ def snapshot_device(device: Device) -> Snapshot:
         raise ValueError(msg)
     # Braket accepts an ARN override even for named devices.
     forte = {"gpi", "gpi2", "rzz"} <= operations.keys() and "angle_bounds" in operations["rzz"]
-    if braket and (forte or (provider == "aqt" and "rz" in operations)):
+    ibex = {"r", "rxx", "rz"} <= operations.keys()
+    if braket and (forte or ibex):
         # Record the MQT Bench frame convention separately from provider data.
         data["virtual_rz"] = True
     return data

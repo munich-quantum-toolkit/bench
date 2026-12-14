@@ -107,9 +107,10 @@ def custom_gate_factories() -> dict[str, Callable[[], Gate]]:
     """Import custom gates only when needed."""
     from .ionq import GPI2Gate, GPIGate  # ruff:ignore[import-outside-top-level]
 
+    phase = Parameter("alpha")
     return {
-        "gpi": lambda: GPIGate(Parameter("alpha")),
-        "gpi2": lambda: GPI2Gate(Parameter("alpha")),
+        "gpi": lambda: GPIGate(phase),
+        "gpi2": lambda: GPI2Gate(phase),
         "rxpi": lambda: RXGate(pi),
         "rxpidg": lambda: RXGate(-pi),
         "rxpi2": lambda: RXGate(pi / 2),

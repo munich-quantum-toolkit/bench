@@ -14,9 +14,6 @@ that minor releases may include breaking changes.
 
 ### Added
 
-- ✨ Map benchmarks to open QDMI devices with `get_target_for_qdmi()`. Load
-  offline snapshots with `get_device()`, including IonQ Forte Enterprise and the
-  logical IQM Sirius model ([#1216]) ([**@simon1hofmann**])
 - ✨ Export bound circuits as CUDA-Q Quake MLIR from Python and the CLI
   ([#1219]) ([**@simon1hofmann**])
 - ✨ Generate synthetic routing benchmarks with a known optimal layout and depth
@@ -26,6 +23,10 @@ that minor releases may include breaking changes.
 
 ### Changed
 
+- ✨ Load AQT, IonQ, IQM and Rigetti targets from offline snapshots with
+  `get_device()`, including IonQ Forte Enterprise and the logical IQM Sirius
+  model. Use `get_target_for_qdmi()` to map benchmarks to an open QDMI device
+  ([#1216]) ([**@simon1hofmann**])
 - ⚡ Skip graph construction for QAOA circuits with zero layers ([#1210])
   ([**@simon1hofmann**])
 - ⚡ Speed up circuit generation for repeated quantum walk steps and mirror

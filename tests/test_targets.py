@@ -429,13 +429,18 @@ def test_cepheus_architecture() -> None:
 
 
 @pytest.mark.parametrize("name", ["ionq_forte_36", "ionq_forte_enterprise_36"])
-def test_forte_virtual_z(name: str) -> None:
-    """Forte supports arbitrary virtual Z rotations in the compiler model."""
+def test_forte_single_qubit_gates(name: str) -> None:
+    """Forte supports virtual Z rotations and a shared phase for GPI and GPI2."""
     target = get_device(name)
     assert target.instruction_supported("rz", (0,), parameters=[0.123])
     assert target["rz"][0,].duration == 0
     assert target["rz"][0,].error == 0
     assert "rz" in get_gateset("ionq_forte")
+    circuit = QuantumCircuit(1)
+    circuit.append(target.operation_from_name("gpi"), [0])
+    circuit.append(target.operation_from_name("gpi2"), [0])
+    bound = circuit.assign_parameters([0.37])
+    assert all(inst.operation.params == [0.37] for inst in bound)
 
 
 @pytest.mark.parametrize("gateset", ["rigetti", "ionq_forte"])
