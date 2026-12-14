@@ -181,8 +181,10 @@ def target_from_snapshot(data: Snapshot) -> Target:
                 raise ValueError(msg)
             seen.add(pair)
     scale = data["duration_scale_factor"]
+    if scale is None:
+        scale = 1.0
     unit = data["duration_unit"]
-    tick = _SECONDS[unit] * scale if unit in _SECONDS and scale is not None else None
+    tick = _SECONDS[unit] * scale if unit in _SECONDS else None
     sites = data["sites"]
     qubit_properties = None
     if sites is not None:

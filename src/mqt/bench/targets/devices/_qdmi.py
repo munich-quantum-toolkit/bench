@@ -25,20 +25,26 @@ _ALIASES = {"prx": "r", "xx": "rxx", "zz": "rzz", "cnot": "cx", "i": "id"}
 _FIXED_RX = {"rxpi": pi, "rxpidg": -pi, "rxpi2": pi / 2, "rxpi2dg": -pi / 2}
 
 
-def _read_operation(op: Device.Operation, width: int, sites: list[Device.Site], *, all_to_all: bool) -> Operation:
+def _read_operation(
+    op: Device.Operation, width: int, sites: list[Device.Site], *, all_to_all: bool, homogeneous: bool
+) -> Operation:
     """Preserve ordered placements and omit only redundant uniform values."""
     singles = op.sites() if width == 1 else None
     locations = [(site,) for site in singles] if singles is not None else (op.site_pairs() if width == 2 else None)
-    if locations is None and not all_to_all:
-        msg = f"Missing placement information for {op.name()!r}."
-        raise ValueError(msg)
+    if locations:
+        global_scope = singles == sites
+    else:
+        everywhere = getattr(op, "is_applicable_everywhere", lambda: None)()
+        if everywhere is False or (everywhere is None and not homogeneous):
+            msg = f"Missing placement information for {op.name()!r}."
+            raise ValueError(msg)
+        global_scope = width == 1 or all_to_all
     duration, fidelity = op.duration(), op.fidelity()
     operation: Operation = {"source_name": op.name(), "duration": duration, "fidelity": fidelity}
     placements: list[Placement] = [
         {"sites": [s.index() for s in args], "duration": op.duration(args), "fidelity": op.fidelity(args)}
-        for args in (permutations(sites, width) if locations is None else locations)
+        for args in locations or permutations(sites, width)
     ]
-    global_scope = locations is None or (width == 1 and singles == sites)
     if not global_scope or any(p["duration"] != duration or p["fidelity"] != fidelity for p in placements):
         operation["placements"] = placements
     return operation
@@ -48,24 +54,31 @@ def _gate_variants(op: Device.Operation, provider: str, name: str, operation: Op
     """Apply MQT parameter domains even when a manifest renames a device."""
     from mqt.core.qdmi import CustomProperty  # ruff:ignore[import-outside-top-level]
 
-    # Other drivers can use the same custom slot for unrelated binary data.
-    raw = op.query_custom_property(CustomProperty.CUSTOM2, bytes)
-    required = (provider, name) in {("ibm", "rzz"), ("ionq", "rzz"), ("rigetti", "rx")}
-    if not required and (not raw or b"mqt.operation-parameters" not in raw):
-        return {name: operation}
-    domain = json.loads(raw.rstrip(b"\0")) if raw else {}
-    if isinstance(domain, dict) and domain.get("schema") == "mqt.operation-parameters.v1":
-        alternatives = domain.get("alternatives")
-        if (
-            name == "rx"
-            and isinstance(alternatives, list)
+    domain = getattr(op, "parameter_domain", list)()
+    if domain:
+        fixed_rx = len(domain) == len(_FIXED_RX) and all([(angle, angle)] in domain for angle in _FIXED_RX.values())
+        bounded_rzz = domain == [[(0, pi / 2)]]
+    else:
+        # MQT Core 4.2 and older drivers expose these limits only through CUSTOM2.
+        raw = op.query_custom_property(CustomProperty.CUSTOM2, bytes)
+        required = (provider, name) in {("ibm", "rzz"), ("ionq", "rzz"), ("rigetti", "rx")}
+        if not required and (not raw or b"mqt.operation-parameters" not in raw):
+            return {name: operation}
+        metadata = json.loads(raw.rstrip(b"\0")) if raw else {}
+        alternatives = None
+        if isinstance(metadata, dict) and metadata.get("schema") == "mqt.operation-parameters.v1":
+            alternatives = metadata.get("alternatives")
+        fixed_rx = (
+            isinstance(alternatives, list)
             and len(alternatives) == len(_FIXED_RX)
             and all({"fixed": [angle]} in alternatives for angle in _FIXED_RX.values())
-        ):
-            return dict.fromkeys(_FIXED_RX, operation)
-        if name == "rzz" and alternatives == [{"bounds": [[0, pi / 2]]}]:
-            operation["angle_bounds"] = [(0, pi / 2)]
-            return {name: operation}
+        )
+        bounded_rzz = alternatives == [{"bounds": [[0, pi / 2]]}]
+    if name == "rx" and fixed_rx:
+        return dict.fromkeys(_FIXED_RX, operation)
+    if name == "rzz" and bounded_rzz:
+        operation["angle_bounds"] = [(0, pi / 2)]
+        return {name: operation}
     msg = f"Missing or unsupported {provider} parameter domain for {op.name()!r}."
     raise ValueError(msg)
 
@@ -87,9 +100,14 @@ def snapshot_device(device: Device) -> Snapshot:
 
     braket = device.id.startswith("amazon.braket.")
     provider = device.id.split(".")[2] if braket else device.id.partition(".")[0]
-    metadata = device.query_custom_property(CustomProperty.CUSTOM2, bytes)
-    all_to_all = (metadata or b"").rstrip(b"\0") == b"mqt.compiler-target.v1:all-to-all-homogeneous"
-    edges = device.coupling_map()
+    # Only the legacy marker guarantees both connectivity and operation scope.
+    all_to_all = getattr(device, "is_fully_connected", lambda: None)()
+    homogeneous = False
+    if all_to_all is None:
+        metadata = device.query_custom_property(CustomProperty.CUSTOM2, bytes)
+        homogeneous = (metadata or b"").rstrip(b"\0") == b"mqt.compiler-target.v1:all-to-all-homogeneous"
+        all_to_all = homogeneous
+    edges = None if all_to_all else device.coupling_map()
     data: Snapshot = {
         "schema_version": 1,
         "name": device.id,
@@ -128,7 +146,7 @@ def snapshot_device(device: Device) -> Snapshot:
         if width is None or width != gate.num_qubits or op.parameters_num() != len(gate.params):
             msg = f"Unsupported QDMI operation or signature {raw!r}."
             raise ValueError(msg)
-        operation = _read_operation(op, width, sites, all_to_all=all_to_all)
+        operation = _read_operation(op, width, sites, all_to_all=all_to_all, homogeneous=homogeneous)
         if device.id.startswith("iqm.") and name == "cz":
             # Direct IQM lists each symmetric CZ link once.
             operation["symmetric"] = True

@@ -55,6 +55,8 @@ def _operation(name: str, width: int, parameters: int) -> Mock:
     op.duration.return_value = op.fidelity.return_value = None
     op.sites.return_value = op.site_pairs.return_value = None
     op.query_custom_property.return_value = None
+    op.parameter_domain = Mock(return_value=[])
+    op.is_applicable_everywhere = Mock(return_value=None)
     return op
 
 
@@ -74,16 +76,19 @@ def _device(device_id: str, *ops: Mock) -> Mock:
         site.t2.return_value = None
     device.sites.return_value = sites
     device.coupling_map.return_value = None
+    device.is_fully_connected = Mock(return_value=None)
     device.operations.return_value = ops
     device.query_custom_property.return_value = None
     return device
 
 
-def test_iqm_snapshot() -> None:
+@pytest.mark.parametrize(("scale", "tick"), [(0.001, 1e-9), (None, 1e-6)])
+def test_iqm_snapshot(scale: float | None, tick: float) -> None:
     """Preserve site labels, time scales, direction and missing calibration through JSON."""
     rotation = _operation("prx", 1, 2)
     cz = _operation("cz", 2, 0)
     device = _device("iqm.garnet", rotation, cz)
+    device.duration_scale_factor.return_value = scale
     first, second = device.sites()
     device.query_custom_property.side_effect = lambda prop, _: (
         "calibration-id" if prop == CustomProperty.CUSTOM1 else None
@@ -98,14 +103,14 @@ def test_iqm_snapshot() -> None:
     assert data["sites"][1]["name"] == "QB2"
     assert data["coupling_map"] == [[1, 0]]
     model = target_from_snapshot(data)
-    assert model.qubit_properties[0].t1 == pytest.approx(25e-6)
+    assert model.qubit_properties[0].t1 == pytest.approx(25000 * tick)
     assert model.qubit_properties[0].t2 is None
     assert set(model["r"]) == {(1,)}
     assert model["r"][1,].duration == 0
     assert model["r"][1,].error is None
     assert set(model["cz"]) == {(1, 0), (0, 1)}
     assert data["operations"]["cz"]["placements"][0]["duration"] is None
-    assert model["cz"][1, 0].duration == pytest.approx(200e-9)
+    assert model["cz"][1, 0].duration == pytest.approx(200 * tick)
     assert model["cz"][1, 0].error == pytest.approx(0.003)
 
 
@@ -113,6 +118,7 @@ def test_ibm_capabilities() -> None:
     """Keep control flow and require the fractional RZZ angle limits."""
     zz = _operation("rzz", 2, 1)
     device = _device("ibm.default", zz, _operation("if_else", 0, 0))
+    device.is_fully_connected.return_value = True
     zz.site_pairs.return_value = [tuple(device.sites())]
     with pytest.raises(ValueError, match="parameter domain"):
         get_target_for_qdmi(device)
@@ -124,12 +130,14 @@ def test_ibm_capabilities() -> None:
         device.id = device_id
         target = get_target_for_qdmi(device)
         assert "if_else" in target.operation_names
+        assert set(target["rzz"]) == {(0, 1)}
         assert target.instruction_supported("rzz", (0, 1), parameters=[pi / 2])
         assert not target.instruction_supported("rzz", (0, 1), parameters=[pi])
 
 
-def test_braket_ionq() -> None:
-    """Honor the device's all-to-all marker and bounded ZZ interaction."""
+@pytest.mark.parametrize("standard", [True, False])
+def test_braket_ionq(*, standard: bool) -> None:
+    """Read homogeneous placements and ZZ limits from standard or legacy properties."""
     zz = _operation("zz", 2, 1)
     device = _device(
         "amazon.braket.ionq.forte-1", _operation("gpi", 1, 1), _operation("gpi2", 1, 1), zz, _operation("measure", 1, 0)
@@ -137,11 +145,17 @@ def test_braket_ionq() -> None:
     device.duration_unit.return_value = device.duration_scale_factor.return_value = None
     for site in device.sites():
         site.t1.return_value = None
-    device.query_custom_property.return_value = b"mqt.compiler-target.v1:all-to-all-homogeneous"
-    zz.query_custom_property.return_value = json.dumps({
-        "schema": "mqt.operation-parameters.v1",
-        "alternatives": [{"bounds": [[0, pi / 2]]}],
-    }).encode()
+    if standard:
+        device.is_fully_connected.return_value = True
+        for op in device.operations():
+            op.is_applicable_everywhere.return_value = True
+        zz.parameter_domain.return_value = [[(0.0, pi / 2)]]
+    else:
+        device.query_custom_property.return_value = b"mqt.compiler-target.v1:all-to-all-homogeneous"
+        zz.query_custom_property.return_value = json.dumps({
+            "schema": "mqt.operation-parameters.v1",
+            "alternatives": [{"bounds": [[0, pi / 2]]}],
+        }).encode()
     model = target_from_snapshot(json.loads(json.dumps(snapshot_device(device))))
     assert set(model["rzz"]) == {(0, 1), (1, 0)}
     assert model.gate_has_angle_bounds("rzz")
@@ -150,17 +164,24 @@ def test_braket_ionq() -> None:
     assert circuit.count_ops()["rzz"] == 1
 
 
-def test_braket_rigetti() -> None:
+@pytest.mark.parametrize("standard", [True, False])
+def test_braket_rigetti(*, standard: bool) -> None:
     """Reject missing RX constraints and preserve all four fixed angles."""
     rx = _operation("rx", 1, 1)
     device = _device("amazon.braket.rigetti.cepheus-1-108q", rx, _operation("barrier", 0, 0))
     rx.sites.return_value = device.sites()
     with pytest.raises(ValueError, match="parameter domain"):
         get_target_for_qdmi(device)
-    rx.query_custom_property.return_value = json.dumps({
-        "schema": "mqt.operation-parameters.v1",
-        "alternatives": [{"fixed": [angle]} for angle in (-pi, -pi / 2, pi / 2, pi)],
-    }).encode()
+    angles = (-pi, -pi / 2, pi / 2, pi)
+    if standard:
+        rx.sites.return_value = None
+        rx.is_applicable_everywhere.return_value = True
+        rx.parameter_domain.return_value = [[(angle, angle)] for angle in angles]
+    else:
+        rx.query_custom_property.return_value = json.dumps({
+            "schema": "mqt.operation-parameters.v1",
+            "alternatives": [{"fixed": [angle]} for angle in angles],
+        }).encode()
     model = get_target_for_qdmi(device)
     assert "rx" not in model.operation_names
     assert "barrier" in model.operation_names
@@ -172,6 +193,7 @@ def test_unsupported_qdmi_data() -> None:
     """Do not infer missing placements, guess units or drop unknown operations."""
     cz = _operation("cz", 2, 0)
     device = _device("example", cz)
+    device.is_fully_connected.return_value = True
     with pytest.raises(ValueError, match="placement"):
         get_target_for_qdmi(device)
     cz.site_pairs.return_value = [tuple(device.sites())]
@@ -179,6 +201,10 @@ def test_unsupported_qdmi_data() -> None:
     with pytest.raises(ValueError, match="duration unit"):
         get_target_for_qdmi(device)
     device.duration_unit.return_value = "us"
+    device.duration_scale_factor.return_value = 0
+    with pytest.raises(ValueError, match="duration unit"):
+        get_target_for_qdmi(device)
+    device.duration_scale_factor.return_value = 1
     cz.fidelity.return_value = 1.01
     with pytest.raises(ValueError, match="fidelity"):
         get_target_for_qdmi(device)

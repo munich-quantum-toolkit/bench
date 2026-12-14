@@ -401,14 +401,15 @@ def test_rigetti_fixed_rx_aliases() -> None:
 
 
 @pytest.mark.parametrize(("name", "gate"), [("ionq_forte_enterprise_36", "rzz"), ("iqm_sirius_16", "cz")])
-def test_uncalibrated_architecture(name: str, gate: str) -> None:
-    """Logical connections have no measured gate timing or error rate."""
+def test_fully_connected_architecture(name: str, gate: str) -> None:
+    """Forte Enterprise and logical Sirius support all ordered qubit pairs."""
     target = get_device(name)
     assert len(target[gate]) == target.num_qubits * (target.num_qubits - 1)
-    assert target[gate][0, 1].duration is None
-    assert target[gate][0, 1].error is None
     if gate == "rzz":
         assert target.gate_has_angle_bounds(gate)
+    else:
+        assert target[gate][0, 1].duration is None
+        assert target[gate][0, 1].error is None
     circuit = get_benchmark("ghz", BenchmarkLevel.MAPPED, 3, target=target)
     assert circuit.count_ops()[gate] == 2
 

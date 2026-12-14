@@ -153,9 +153,9 @@ for name in get_available_gateset_names():
 ```
 
 Gate angles use radians. Rigetti's `rxpi`, `rxpidg`, `rxpi2`, and `rxpi2dg` fix
-RX angles to pi, -pi, pi/2, and -pi/2. Fractional Heron targets accept RZZ
-angles in `[0, pi/2]`; bind symbolic parameters before compilation so Qiskit can
-fold angles into this interval.
+RX angles to pi, -pi, pi/2, and -pi/2. Fractional Heron and [Forte Enterprise]
+targets accept RZZ angles in `[0, pi/2]`. Bind symbolic parameters before
+compilation so Qiskit can fold angles into this interval.
 
 ## Synthetic routing benchmarks
 
@@ -218,10 +218,9 @@ device-wide value for that gate, or `None` if the device supplies neither.
 | `quantinuum_h2_56`         | H2, all-to-all                |
 | `rigetti_cepheus_108`      | [Cepheus], 12-by-9 grid       |
 
-The [Forte Enterprise] and [Sirius] models have no measured calibrations. Forte
-Enterprise restricts RZZ angles to `[0, pi/2]`. Sirius uses IQM's
-[simplified architecture]. Its CZ gates omit the MOVE operations through the
-shared resonator. Use IQM's transpiler to insert them before execution.
+The [Sirius] model uses IQM's [simplified architecture] and has no measured
+calibrations. Its CZ gates omit the MOVE operations through the shared
+resonator. Use IQM's transpiler to insert them before execution.
 
 ### QDMI devices
 
