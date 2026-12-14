@@ -1,0 +1,77 @@
+# Copyright (c) 2023 - 2026 Chair for Design Automation, TUM
+# Copyright (c) 2025 - 2026 Munich Quantum Software Company GmbH
+# All rights reserved.
+#
+# SPDX-License-Identifier: MIT
+#
+# Licensed under the MIT License
+
+"""Check optimal placements of synthetic routing benchmarks."""
+
+from __future__ import annotations
+
+from math import pi
+
+import pytest
+from qiskit import transpile
+from qiskit.circuit import Parameter
+from qiskit.circuit.library import CXGate, RZZGate
+from qiskit.transpiler import Target
+
+from mqt.bench.synthetic import generate_routing_benchmark
+from mqt.bench.targets import get_available_device_names, get_device, get_target_for_gateset
+
+
+@pytest.mark.parametrize("name", get_available_device_names())
+def test_known_depth(name: str) -> None:
+    """The witness realizes every operation and a wire proves the depth bound."""
+    target = get_device(name)
+    circuit, layout = generate_routing_benchmark(target, 7)
+    assert sorted(layout) == list(range(target.num_qubits))
+    assert circuit.depth() == 7
+    uses = [0] * target.num_qubits
+    for inst in circuit:
+        sites = tuple(layout[circuit.find_bit(q).index] for q in inst.qubits)
+        for q in sites:
+            uses[q] += 1
+        assert target.instruction_supported(
+            operation_name=inst.operation.name, qargs=sites, parameters=inst.operation.params
+        )
+    assert max(uses) == 7
+    mapped = transpile(circuit, target=target, initial_layout=layout, routing_method="none", optimization_level=0)
+    assert mapped.depth() == 7
+
+
+def test_fixed_gate_parameters() -> None:
+    """Editing a generated gate leaves the target and other gates intact."""
+    target = Target(num_qubits=2)
+    target.add_instruction(RZZGate(0.1))
+    circuit, _ = generate_routing_benchmark(target, 2)
+    circuit.data[0].operation.params = [0.2]
+    assert target.operation_from_name("rzz").params == [0.1]
+    assert circuit.data[1].operation.params == [0.1]
+
+
+def test_directed_layout() -> None:
+    """Qiskit can use the layout on a directed target without routing."""
+    target = Target(num_qubits=4)
+    target.add_instruction(CXGate(), {(3, 0): None, (1, 2): None})
+    target.add_instruction(RZZGate(Parameter("a")), angle_bounds=[(0, pi / 8)])
+    circuit, layout = generate_routing_benchmark(target, 3, seed=5)
+    assert (circuit, layout) == generate_routing_benchmark(target, 3, seed=5)
+    mapped = transpile(circuit, target=target, initial_layout=layout, routing_method="none", optimization_level=0)
+    assert mapped.count_ops() == {"cx": 6}
+    assert mapped.depth() == 3
+
+
+def test_global_target() -> None:
+    """A native gate set permits every placement."""
+    target = get_target_for_gateset("ibm_heron", 3)
+    circuit, _ = generate_routing_benchmark(target, 1)
+    assert circuit.count_ops()["cz"] == 1
+    with pytest.raises(ValueError, match="positive"):
+        generate_routing_benchmark(target, 0)
+    with pytest.raises(ValueError, match="two-qubit"):
+        generate_routing_benchmark(Target(num_qubits=2), 1)
+    with pytest.raises(ValueError, match="width"):
+        generate_routing_benchmark(Target(num_qubits=None), 1)
