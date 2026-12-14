@@ -11,6 +11,9 @@
 from __future__ import annotations
 
 import json
+import subprocess
+import sys
+from importlib.util import find_spec
 from typing import TYPE_CHECKING
 
 import pytest
@@ -293,6 +296,23 @@ def test_cli_save_error(tmp_path: Path, script_runner: ScriptRunner) -> None:
     assert "Traceback" not in ret.stderr
     assert not ret.stdout
     assert target_dir.read_text() == "existing file"
+
+
+def test_cli_quake(script_runner: ScriptRunner) -> None:
+    """A CLI export must parse and verify with the CUDA-Q compiler bindings."""
+    if find_spec("cudaq") is None:
+        pytest.skip("Install cudaq-core to verify Quake MLIR.")
+    result = _generate(script_runner, "mapped", "ghz", 3, "--target", "iqm_crystal_5", "--output-format", "quake")
+    assert result.success
+    # Loading both MLIR runtimes into the same process can crash the verifier.
+    verify = """
+import sys
+from cudaq.mlir import ir
+
+with ir.Context():
+    assert ir.Module.parse(sys.stdin.read()).operation.verify()
+"""
+    subprocess.run([sys.executable, "-c", verify], input=result.stdout, text=True, check=True)
 
 
 def test_cli_invalid_qir_profile(script_runner: ScriptRunner) -> None:
