@@ -132,6 +132,42 @@ RX angles to pi, -pi, pi/2, and -pi/2. Fractional Heron targets accept RZZ
 angles in `[0, pi/2]`; bind symbolic parameters before compilation so Qiskit can
 fold angles into this interval.
 
+## Synthetic routing benchmarks
+
+Use `generate_routing_benchmark` to test a router on a circuit with a known
+optimal layout. MQT Bench hides the layout by randomly permuting the wires. Give
+the circuit to the router and keep the layout for comparison.
+
+```{code-cell} ipython3
+from mqt.bench.synthetic import generate_routing_benchmark
+from mqt.bench.targets import get_device
+from qiskit import transpile
+
+device = get_device("iqm_crystal_20")
+circuit, layout = generate_routing_benchmark(device, depth=10, seed=42)
+mapped = transpile(
+    circuit, target=device, initial_layout=layout, routing_method="none", optimization_level=0
+)
+print(mapped.depth())
+```
+
+MQT Bench adapts the depth guarantee from [QUEKO, Algorithm 1]. In QUEKO, each
+gate in the chain shares a qubit with the previous gate. The shared qubit can
+change along the chain. QUEKO then adds gates to reach specified densities of
+one- and two-qubit gates.
+
+MQT Bench fixes one wire for the whole chain. In each layer it first places a
+gate on that wire, then adds native gates on disjoint sites until no more fit.
+The available placements determine the gate densities. The generator binds free
+parameters to pi/4 when the target accepts that angle.
+
+In this example, ten gates act on the same wire, so a router that preserves the
+gates and their order needs at least ten layers. The returned layout achieves
+this depth without swaps. The guarantee excludes gate cancellation and
+resynthesis.
+
+[QUEKO, Algorithm 1]: https://arxiv.org/pdf/2002.09783#page=9
+
 ## Device Support
 
 Use `get_device(name)` to obtain a fresh target for mapped compilation.

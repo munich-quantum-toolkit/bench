@@ -17,6 +17,8 @@ that minor releases may include breaking changes.
 - ✨ Map benchmarks to open QDMI devices with `get_target_for_qdmi()`. Load
   offline snapshots with `get_device()`, including IonQ Forte Enterprise and the
   logical IQM Sirius model ([#1216]) ([**@simon1hofmann**])
+- ✨ Generate synthetic routing benchmarks with a known optimal layout and depth
+  for a Qiskit target ([#1218]) ([**@simon1hofmann**])
 - ✨ Generate Clifford sequences and measure survival probabilities with a
   Qiskit V2 sampler ([#1217]) ([**@simon1hofmann**])
 
@@ -34,22 +36,22 @@ that minor releases may include breaking changes.
 
 ### Fixed
 
-- 🐛 Keep multiline compiler metadata in comments in OpenQASM and QIR text
-  ([#1213]) ([**@simon1hofmann**])
-- 🐛 Report invalid sizes, boolean flags, and circuit options as CLI usage
-  errors ([#1213]) ([**@simon1hofmann**])
-- 🐛 Preserve loop jumps when compiling for IBM Heron and Nighthawk devices
-  ([#1212]) ([**@simon1hofmann**])
-- 🐛 Keep cached custom circuits and their metadata intact across benchmark
-  calls ([#1211]) ([**@simon1hofmann**])
-- 🐛 Allow MQT Core to compile mirrors with no active qubits ([#1211])
+- 🐛 Correct the phases of controlled rotations in amplitude estimation.
+  Regenerate wide `ae` circuits and their reference results ([#1209])
   ([**@simon1hofmann**])
 - 🐛 Use the Z feature map for one-qubit QNN circuits and the ZZ feature map for
   wider circuits ([#1210], [#1173]) ([**@simon1hofmann**],
   [**@witold-andelie**])
-- 🐛 Correct the phases of controlled rotations in amplitude estimation.
-  Regenerate wide `ae` circuits and their reference results ([#1209])
+- 🐛 Keep multiline compiler metadata in comments in OpenQASM and QIR text
+  ([#1213]) ([**@simon1hofmann**])
+- 🐛 Report invalid sizes, boolean flags, and circuit options as CLI usage
+  errors ([#1213]) ([**@simon1hofmann**])
+- 🐛 Keep cached custom circuits and their metadata intact across benchmark
+  calls ([#1211]) ([**@simon1hofmann**])
+- 🐛 Allow MQT Core to compile mirrors with no active qubits ([#1211])
   ([**@simon1hofmann**])
+- 🐛 Preserve loop jumps when compiling for IBM Heron and Nighthawk devices
+  ([#1212]) ([**@simon1hofmann**])
 - 🐛 Preserve physical qubit placement when mirroring Qiskit-mapped circuits
   ([#1167]) ([**@simon1hofmann**])
 - 🐛 Export amplitude-estimation circuits to OpenQASM and avoid numerical
@@ -344,11 +346,12 @@ _📚 Refer to the [GitHub Release Notes] for previous changelogs._
 
 <!-- PR links (sorted by PR number in descending order) -->
 
+[#1218]: https://github.com/munich-quantum-toolkit/bench/pull/1218
+[#1217]: https://github.com/munich-quantum-toolkit/bench/pull/1217
 [#1216]: https://github.com/munich-quantum-toolkit/bench/pull/1216
 [#1213]: https://github.com/munich-quantum-toolkit/bench/pull/1213
 [#1212]: https://github.com/munich-quantum-toolkit/bench/pull/1212
 [#1211]: https://github.com/munich-quantum-toolkit/bench/pull/1211
-[#1217]: https://github.com/munich-quantum-toolkit/bench/pull/1217
 [#1210]: https://github.com/munich-quantum-toolkit/bench/pull/1210
 [#1209]: https://github.com/munich-quantum-toolkit/bench/pull/1209
 [#1199]: https://github.com/munich-quantum-toolkit/bench/pull/1199
