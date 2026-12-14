@@ -117,7 +117,9 @@ carries the QIR metadata from MQT Core.
 ## Quake output
 
 Use `--output-format quake` or `OutputFormat.QUAKE` to export a CUDA-Q Quake
-module as MLIR text. Add `--save` to write a `.mlir` file.
+module as MLIR text. MQT Bench writes Quake operations in generic MLIR syntax so
+readers can parse them without loading CUDA-Q. Add `--save` to write a `.mlir`
+file.
 
 ```sh
 mqt-bench --algorithm ghz --num-qubits 3 --level nativegates --target ibm_heron --output-format quake
@@ -130,6 +132,12 @@ equivalent operations on the same wires. It omits barriers and global phase.
 Custom instructions cannot reuse Qiskit's standard instruction names. Bind all
 parameters first. Use a distinct classical bit per measurement. Classical
 control flow and timing instructions are unsupported.
+
+If your MQT Core version provides `QCProgram.from_quake`, pass it the exported
+text. The importer requires at least one measurement. Measure each qubit at most
+once, after its last operation. MQT Core returns the measured qubits in
+allocation order. Before import, record the `cN` names from the exported MLIR to
+recover Qiskit's classical bit order when the layout permutes the measurements.
 
 ## Native Gate-Set Support
 

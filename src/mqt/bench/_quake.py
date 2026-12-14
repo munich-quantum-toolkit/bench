@@ -21,7 +21,7 @@ if TYPE_CHECKING:
     from qiskit.circuit import QuantumCircuit
 
 _BASIS = ("h", "x", "y", "z", "s", "sdg", "t", "tdg", "rx", "ry", "rz", "p", "u", "cx", "cz", "swap")
-_NAMES = {"p": "r1", "u": "u3", "sdg": "s<adj>", "tdg": "t<adj>", "cx": "x", "cz": "z"}
+_NAMES = {"p": "r1", "u": "u3", "sdg": "s", "tdg": "t", "cx": "x", "cz": "z"}
 
 _STANDARD = {name: op.base_class for name, op in get_standard_gate_name_mapping().items()}
 _STANDARD["barrier"] = Barrier
@@ -41,6 +41,16 @@ def _check_instruction_names(circuit: QuantumCircuit) -> None:
             _check_instruction_names(op.definition)
 
 
+def _gate(name: str, params: list[str], qubits: list[int]) -> str:
+    """Group Quake operands by parameter, control and target in generic MLIR."""
+    controls = int(name in {"cx", "cz"})
+    segments = f"operandSegmentSizes = array<i32: {len(params)}, {controls}, {len(qubits) - controls}>"
+    adjoint = "is_adj, " if name in {"sdg", "tdg"} else ""
+    operands = ", ".join([*params, *(f"%q{q}" for q in qubits)])
+    types = ", ".join(["f64"] * len(params) + ["!quake.ref"] * len(qubits))
+    return f'    "quake.{_NAMES.get(name, name)}"({operands}) <{{{adjoint}{segments}}}> : ({types}) -> ()'
+
+
 def circuit_to_quake(circuit: QuantumCircuit) -> str:
     """Lower gates without routing and name measurements by classical bit index."""
     if circuit.num_parameters or circuit.has_control_flow_op():
@@ -52,7 +62,7 @@ def circuit_to_quake(circuit: QuantumCircuit) -> str:
     lines = [
         "module {",
         '  func.func @__nvqpp__mlirgen__bench() attributes {"cudaq-entrypoint", "cudaq-kernel"} {',
-        f"    %q = quake.alloca {vector}",
+        f'    %q = "quake.alloca"() : () -> {vector}',
     ]
     extracted: set[int] = set()
     measured: set[int] = set()
@@ -64,7 +74,9 @@ def circuit_to_quake(circuit: QuantumCircuit) -> str:
         qubits = [lowered.find_bit(q).index for q in inst.qubits]
         for q in qubits:
             if q not in extracted:
-                lines.append(f"    %q{q} = quake.extract_ref %q[{q}] : ({vector}) -> !quake.ref")
+                lines.append(
+                    f'    %q{q} = "quake.extract_ref"(%q) <{{rawIndex = {q} : i64}}> : ({vector}) -> !quake.ref'
+                )
                 extracted.add(q)
         if name == "measure":
             bit = lowered.find_bit(inst.clbits[0]).index
@@ -72,9 +84,14 @@ def circuit_to_quake(circuit: QuantumCircuit) -> str:
                 msg = "Quake export requires a distinct classical bit for each measurement."
                 raise ValueError(msg)
             measured.add(bit)
-            lines.append(f'    %m{bit} = quake.mz %q{qubits[0]} name "c{bit}" : (!quake.ref) -> !quake.measure')
+            lines.append(
+                f'    %m{bit} = "quake.mz"(%q{qubits[0]}) <{{registerName = "c{bit}"}}> : (!quake.ref) -> !quake.measure'
+            )
             continue
-        if name not in _BASIS and name != "reset":
+        if name == "reset":
+            lines.append(f'    "quake.reset"(%q{qubits[0]}) : (!quake.ref) -> ()')
+            continue
+        if name not in _BASIS:
             msg = f"Unsupported Quake instruction {name!r}."
             raise ValueError(msg)
         params = []
@@ -88,11 +105,6 @@ def circuit_to_quake(circuit: QuantumCircuit) -> str:
                 constants[angle] = symbol
                 lines.append(f"    {symbol} = arith.constant {angle:.17e} : f64")
             params.append(constants[angle])
-        angles = f" ({', '.join(params)})" if params else ""
-        operands = ", ".join(f"%q{q}" for q in qubits)
-        if name in {"cx", "cz"}:
-            operands = f"[%q{qubits[0]}] %q{qubits[1]}"
-        types = ", ".join(["f64"] * len(params) + ["!quake.ref"] * len(qubits))
-        lines.append(f"    quake.{_NAMES.get(name, name)}{angles} {operands} : ({types}) -> ()")
-    lines.extend((f"    quake.dealloc %q : {vector}", "    return", "  }", "}"))
+        lines.append(_gate(name, params, qubits))
+    lines.extend((f'    "quake.dealloc"(%q) : ({vector}) -> ()', "    return", "  }", "}"))
     return "\n".join(lines) + "\n"

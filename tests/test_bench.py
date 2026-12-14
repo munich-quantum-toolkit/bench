@@ -23,6 +23,7 @@ from typing import TYPE_CHECKING, Any, Literal, NoReturn, cast
 import networkx as nx
 import numpy as np
 import pytest
+from mqt.core.mlir import QCProgram
 from qiskit import QuantumCircuit, qasm2, qasm3, qpy
 from qiskit.circuit import (
     Barrier,
@@ -1778,14 +1779,35 @@ def test_quake_export(level: BenchmarkLevel, tmp_path: Path) -> None:
     circuit = get_benchmark("ghz", level, 3, target=target)
     assert save_circuit(circuit, "ghz", level, OutputFormat.QUAKE, target, str(tmp_path))
     text = (tmp_path / "ghz.mlir").read_text(encoding="utf-8")
-    assert f"quake.alloca !quake.veq<{circuit.num_qubits}>" in text
+    assert f'"quake.alloca"() : () -> !quake.veq<{circuit.num_qubits}>' in text
     for inst in circuit:
         if inst.name == "measure":
             q = circuit.find_bit(inst.qubits[0]).index
             bit = circuit.find_bit(inst.clbits[0]).index
-            assert f'quake.mz %q{q} name "c{bit}"' in text
-    assert text.count("quake.z [") == 2
+            assert f'"quake.mz"(%q{q}) <{{registerName = "c{bit}"}}>' in text
+    assert text.count('"quake.z"') == text.count("array<i32: 0, 1, 1>") == 2
     assert "arith.constant" in text
+    if hasattr(QCProgram, "from_quake"):
+        restored = QCProgram.from_quake(text).to_qiskit()
+        restored.remove_final_measurements()
+        circuit.remove_final_measurements()
+        assert Operator(restored).equiv(Operator(circuit))
+
+
+def test_quake_gate_modifiers() -> None:
+    """Distinguish a controlled gate from a two-target gate and retain the adjoint."""
+    circuit = QuantumCircuit(2)
+    circuit.reset(0)
+    circuit.sdg(1)
+    circuit.cx(1, 0)
+    circuit.swap(0, 1)
+    output = io.StringIO()
+    write_circuit(circuit, output, BenchmarkLevel.ALG, OutputFormat.QUAKE)
+    text = output.getvalue()
+    assert '"quake.reset"(%q0)' in text
+    assert '"quake.s"(%q1) <{is_adj,' in text
+    assert '"quake.x"(%q1, %q0) <{operandSegmentSizes = array<i32: 0, 1, 1>}' in text
+    assert '"quake.swap"(%q0, %q1) <{operandSegmentSizes = array<i32: 0, 0, 2>}' in text
 
 
 @pytest.mark.parametrize("name", ["x", "id", "barrier"])
