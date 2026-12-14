@@ -19,7 +19,7 @@ from qiskit.providers.basic_provider import BasicSimulator
 from qiskit.quantum_info import Statevector
 
 from mqt.bench import BenchmarkLevel, get_benchmark
-from mqt.bench.benchmarks import create_circuit
+from mqt.bench.benchmarks import create_circuit, register_benchmark
 from mqt.bench.reference import ReferenceSpec, get_reference_spec
 from mqt.bench.targets import get_device
 
@@ -73,6 +73,23 @@ def test_wide_grover() -> None:
     # cos²((2k + 1) asin(1/√N)) / (N - 1) for k = 625280185773148 and N = 2**99.
     assert reference.probability("1" + "0" * 99) == pytest.approx(4.159465492579557e-63, rel=1e-12, abs=0)
     assert reference.probability("0" * 100) == 0
+
+
+def test_custom_factory_reference(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A custom circuit can change the ideal outcome without changing the measured width."""
+    template = create_circuit("ghz", 2)
+    template.remove_final_measurements()
+    template.x(0)
+    template.measure_all()
+    template.metadata["mqt_bench_generation"]["variant"] = "flipped"
+    monkeypatch.setattr("mqt.bench.benchmarks._registry._REGISTRY", {})
+    register_benchmark("flipped_ghz")(lambda _: template)
+
+    custom = create_circuit("flipped_ghz", 2)
+    with pytest.raises(ValueError, match="No ideal reference"):
+        get_reference_spec(custom)
+    assert custom.metadata["mqt_bench_generation"]["variant"] == "flipped"
+    assert "reference" in template.metadata["mqt_bench_generation"]
 
 
 def test_unavailable_reference() -> None:
