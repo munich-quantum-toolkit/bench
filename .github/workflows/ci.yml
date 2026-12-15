@@ -47,6 +47,27 @@ jobs:
     permissions:
       contents: read
 
+  quake:
+    name: Verify Quake with CUDA-Q
+    needs: change-detection
+    if: fromJSON(needs.change-detection.outputs.run-python-tests)
+    runs-on: ubuntu-26.04
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: false
+      - name: Lower Quake exports to QIR
+        env:
+          MQT_BENCH_REQUIRE_CUDAQ: "1"
+        run: >-
+          uv run --locked --python 3.13 --no-dev --group test --with cudaq-core==0.17.0
+          python -m pytest -n 0 tests/test_cli.py::test_cli_quake
+
   python-coverage:
     name: 🐍 Coverage
     needs: [change-detection, python-tests]
@@ -84,6 +105,7 @@ jobs:
       - change-detection
       - docs
       - python-tests
+      - quake
       - python-coverage
       - python-linter
       - packaging
@@ -99,7 +121,7 @@ jobs:
             }}
             ${{
               !fromJSON(needs.change-detection.outputs.run-python-tests)
-              && 'python-tests, python-coverage,' || ''
+              && 'python-tests, quake, python-coverage,' || ''
             }}
             ${{
               !fromJSON(needs.change-detection.outputs.run-python-linter)

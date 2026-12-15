@@ -11,6 +11,7 @@
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 import sys
 from importlib.util import find_spec
@@ -298,19 +299,30 @@ def test_cli_save_error(tmp_path: Path, script_runner: ScriptRunner) -> None:
     assert target_dir.read_text() == "existing file"
 
 
-def test_cli_quake(script_runner: ScriptRunner) -> None:
-    """A CLI export must parse and verify with the CUDA-Q compiler bindings."""
-    if find_spec("cudaq") is None:
+@pytest.mark.parametrize(("level", "target"), [("nativegates", "ibm_heron"), ("mapped", "iqm_crystal_5")])
+def test_cli_quake(script_runner: ScriptRunner, level: str, target: str) -> None:
+    """CUDA-Q must lower the exported kernel to QIR and preserve its measurement names."""
+    if find_spec("cudaq") is None and not os.getenv("MQT_BENCH_REQUIRE_CUDAQ"):
         pytest.skip("Install cudaq-core to verify Quake MLIR.")
-    result = _generate(script_runner, "mapped", "ghz", 3, "--target", "iqm_crystal_5", "--output-format", "quake")
+    result = _generate(script_runner, level, "ghz", 3, "--target", target, "--output-format", "quake")
     assert result.success
     # Loading both MLIR runtimes into the same process can crash the verifier.
     verify = """
 import sys
-from cudaq.mlir import ir
+from cudaq.mlir import ir, passmanager
 
 with ir.Context():
-    assert ir.Module.parse(sys.stdin.read()).operation.verify()
+    module = ir.Module.parse(sys.stdin.read())
+    assert module.operation.verify()
+    passmanager.PassManager.parse("builtin.module(quake-to-qir)").run(module.operation)
+    assert module.operation.verify()
+    entry = next(op for op in module.body.operations if "cudaq-entrypoint" in op.attributes)
+    names = [
+        op.attributes["registerName"].value
+        for op in entry.body.blocks[0].operations
+        if op.operation.name == "llvm.call" and "registerName" in op.attributes
+    ]
+    assert sorted(names) == ["c0", "c1", "c2"], names
 """
     subprocess.run([sys.executable, "-c", verify], input=result.stdout, text=True, check=True)
 
