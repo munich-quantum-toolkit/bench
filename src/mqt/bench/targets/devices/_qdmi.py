@@ -24,13 +24,47 @@ if TYPE_CHECKING:
 
 _ALIASES = {"prx": "r", "xx": "rxx", "zz": "rzz", "cnot": "cx", "i": "id"}
 
+# QDMI IDs are opaque. Apply conventions only to the corresponding packaged devices.
+_IQM_DEVICES = {
+    "iqm.default",
+    "iqm.garnet",
+    "iqm.garnet.mock",
+    "iqm.emerald",
+    "iqm.emerald.mock",
+    "iqm.sirius",
+    "iqm.sirius.mock",
+}
+_PASQAL_DEVICES = {
+    "pasqal.default",
+    "pasqal.emu-free",
+    "pasqal.emu-fresnel",
+    "pasqal.emu-mps",
+    "pasqal.emu-sv",
+    "pasqal.emu-tn",
+    "pasqal.fresnel",
+    "pasqal.fresnel-can1",
+    "pasqal.fresnel-sa1",
+}
+_FORTE_DEVICES = {"amazon.braket.ionq.forte-1", "amazon.braket.ionq.forte-enterprise-1"}
+_BRAKET_VIRTUAL_RZ = {"amazon.braket.default", "amazon.braket.aqt.ibex-q1", *_FORTE_DEVICES}
+_REQUIRED_DOMAINS = {
+    **dict.fromkeys({"ibm.default", "ibm.aachen", "ibm.berlin", *_FORTE_DEVICES}, "rzz"),
+    "amazon.braket.rigetti.ankaa-3": "rx",
+    "amazon.braket.rigetti.cepheus-1-108q": "rx",
+}
+
+
+def _applicable_everywhere(op: Device.Operation) -> bool | None:
+    """Older QDMI drivers may omit the placement flag."""
+    return getattr(op, "is_applicable_everywhere", lambda: None)()
+
 
 def _read_operations(
     op: Device.Operation,
     raw: str,
     sites: list[Device.Site],
     *,
-    vendor: str,
+    device_id: str,
     all_to_all: bool,
     homogeneous: bool,
 ) -> dict[str, Operation]:
@@ -52,7 +86,7 @@ def _read_operations(
         locations = [tuple(reported[i : i + width]) for i in range(0, len(reported), width)]
         global_scope = width == 1 and reported == sites
     else:
-        everywhere = getattr(op, "is_applicable_everywhere", lambda: None)()
+        everywhere = _applicable_everywhere(op)
         if everywhere is None:
             everywhere = homogeneous and reported is None
         if not everywhere:
@@ -75,7 +109,7 @@ def _read_operations(
             ]
         return operation
 
-    domain = _parameter_domain(op, vendor, name)
+    domain = _parameter_domain(op, device_id, name)
     if domain == "fixed_rx":
         return {alias: calibrated((angle,)) for alias, angle in FIXED_RX.items()}
     operation = calibrated()
@@ -84,7 +118,7 @@ def _read_operations(
     return {name: operation}
 
 
-def _parameter_domain(op: Device.Operation, vendor: str, name: str) -> Literal["fixed_rx", "bounded_rzz"] | None:
+def _parameter_domain(op: Device.Operation, device_id: str, name: str) -> Literal["fixed_rx", "bounded_rzz"] | None:
     """Apply MQT parameter domains even when a manifest renames a device."""
     from mqt.core.qdmi import CustomProperty  # ruff:ignore[import-outside-top-level]
 
@@ -95,7 +129,7 @@ def _parameter_domain(op: Device.Operation, vendor: str, name: str) -> Literal["
     else:
         # MQT Core 4.2 and older drivers expose these limits only through CUSTOM2.
         raw = op.query_custom_property(CustomProperty.CUSTOM2, bytes)
-        required = (vendor, name) in {("ibm", "rzz"), ("ionq", "rzz"), ("rigetti", "rx")}
+        required = _REQUIRED_DOMAINS.get(device_id) == name
         if not required and (not raw or b"mqt.operation-parameters" not in raw):
             return None
         metadata = json.loads(raw.rstrip(b"\0")) if raw else {}
@@ -112,7 +146,7 @@ def _parameter_domain(op: Device.Operation, vendor: str, name: str) -> Literal["
         return "fixed_rx"
     if name == "rzz" and bounded_rzz:
         return "bounded_rzz"
-    msg = f"Missing or unsupported {vendor} parameter domain for {op.name()!r}."
+    msg = f"Missing or unsupported parameter domain for {op.name()!r} on {device_id!r}."
     raise ValueError(msg)
 
 
@@ -121,15 +155,15 @@ def snapshot_device(device: Device, *, provider: Literal["iqm", "braket"] | None
     from mqt.core.qdmi import CustomProperty  # ruff:ignore[import-outside-top-level]
 
     if provider is None:
-        if device.id.startswith("iqm."):
+        if device.id in _IQM_DEVICES:
             provider = "iqm"
-        elif device.id.startswith("amazon.braket."):
+        elif device.id in _BRAKET_VIRTUAL_RZ:
             provider = "braket"
     elif provider not in ("iqm", "braket"):
         msg = f"Unknown QDMI provider {provider!r}. Expected 'iqm' or 'braket'."
         raise ValueError(msg)
 
-    if device.id.startswith("pasqal."):
+    if device.id in _PASQAL_DEVICES:
         msg = "Pasqal QDMI accepts Pulser sequences. MQT Bench requires a gate-model device."
         raise ValueError(msg)
     sites = sorted(device.sites(), key=lambda s: s.index())
@@ -140,7 +174,6 @@ def snapshot_device(device: Device, *, provider: Literal["iqm", "braket"] | None
         msg = "Only devices with one regular site per qubit are supported."
         raise ValueError(msg)
 
-    vendor = device.id.removeprefix("amazon.braket.").partition(".")[0]
     # Only the legacy marker guarantees both connectivity and operation scope.
     all_to_all = getattr(device, "is_fully_connected", lambda: None)()
     homogeneous = False
@@ -178,12 +211,18 @@ def snapshot_device(device: Device, *, provider: Literal["iqm", "braket"] | None
         if raw in ("if_else", "barrier"):
             # IBM and Braket omit both counts for variable-width directives.
             width = op.qubits_num()
-            if raw in data or width or (width == 0 and op.parameters_num()) or op.sites():
+            if (
+                raw in data
+                or width
+                or (width == 0 and op.parameters_num())
+                or op.sites()
+                or _applicable_everywhere(op) is False
+            ):
                 msg = f"Unsupported or duplicate QDMI directive {raw!r}."
                 raise ValueError(msg)
             data[raw] = True
             continue
-        variants = _read_operations(op, raw, sites, vendor=vendor, all_to_all=all_to_all, homogeneous=homogeneous)
+        variants = _read_operations(op, raw, sites, device_id=device.id, all_to_all=all_to_all, homogeneous=homogeneous)
         if provider == "iqm" and raw == "cz":
             # Direct IQM lists each symmetric CZ link once.
             variants["cz"]["symmetric"] = True
@@ -218,6 +257,6 @@ def get_target_for_qdmi(device: Device, *, provider: Literal["iqm", "braket"] | 
     Args:
         device: An open gate-model device.
         provider: Set this to `"iqm"` or `"braket"` when a custom manifest
-            replaces the standard device ID for IQM or Amazon Braket.
+            replaces a packaged device ID for IQM or Amazon Braket.
     """
     return target_from_snapshot(snapshot_device(device, provider=provider))

@@ -15,7 +15,7 @@ from math import pi
 from random import Random
 from typing import TYPE_CHECKING, NamedTuple
 
-from qiskit.circuit import Gate, QuantumCircuit
+from qiskit.circuit import Gate, ParameterExpression, QuantumCircuit
 
 if TYPE_CHECKING:
     from qiskit.circuit import Instruction
@@ -36,7 +36,8 @@ def _placements(target: Target) -> dict[tuple[int, ...], list[Instruction]]:
         gate = target.operation_from_name(name)
         if not isinstance(gate, Gate) or gate.num_qubits not in (1, 2) or name == "id":
             continue
-        if gate.is_parameterized():
+        # Qiskit's is_parameterized() can miss free angles in controlled gates.
+        if any(isinstance(param, ParameterExpression) and param.parameters for param in gate.params):
             template = QuantumCircuit(gate.num_qubits)
             template.append(gate, range(gate.num_qubits))
             template.assign_parameters([pi / 4] * template.num_parameters, inplace=True)

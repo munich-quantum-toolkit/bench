@@ -115,13 +115,13 @@ def test_iqm_snapshot(unit: str, scale: float | None, tick: float) -> None:
     assert model["cz"][1, 0].duration == pytest.approx(200 * tick, abs=0)
     assert model["cz"][1, 0].error == pytest.approx(0.003)
 
-    device.id = "custom.qpu"
+    device.id = "iqm.lab-model"
     custom = get_target_for_qdmi(device)
     assert set(custom["cz"]) == {(1, 0)}
     assert set(custom.operation_from_name("r").params).isdisjoint(model.operation_from_name("r").params)
     assert get_target_for_qdmi(device, provider="iqm")["cz"][0, 1].error == pytest.approx(0.003)
     source = snapshot_device(device, provider="iqm")["source"]
-    assert source["device_id"] == "custom.qpu"
+    assert source["device_id"] == "iqm.lab-model"
     assert source["calibration_set_id"] == "calibration-id"
 
 
@@ -183,12 +183,12 @@ def test_braket_ionq(device_id: str, *, standard: bool) -> None:
     assert circuit.count_ops()["rzz"] == 1
 
 
-@pytest.mark.parametrize("device_id", ["amazon.braket.aqt.ibex-q1", "custom.qpu"])
+@pytest.mark.parametrize("device_id", ["amazon.braket.aqt.ibex-q1", "amazon.braket.lab-model"])
 def test_braket_aqt(device_id: str) -> None:
     """IBEX virtual Z rotations take no time even if a manifest renames the device."""
     device = _device(device_id, _operation("prx", 1, 2), _operation("xx", 2, 1), _operation("rz", 1, 1))
     device.query_custom_property.return_value = b"mqt.compiler-target.v1:all-to-all-homogeneous"
-    if device_id == "custom.qpu":
+    if device_id == "amazon.braket.lab-model":
         assert get_target_for_qdmi(device)["rz"][0,].duration is None
         target = get_target_for_qdmi(device, provider="braket")
     else:
@@ -236,6 +236,18 @@ def test_braket_rigetti(*, standard: bool) -> None:
     assert model["rxpi"][0,].error is None
 
 
+@pytest.mark.parametrize("device_id", ["pasqal.lab", "rigetti.lab", "ibm.lab", "amazon.braket.ionq.lab"])
+def test_custom_device_id(device_id: str) -> None:
+    """A custom gate model can use unrestricted rotations regardless of its ID."""
+    device = _device(device_id, _operation("rx", 1, 1), _operation("rzz", 2, 1))
+    device.is_fully_connected.return_value = True
+    for op in device.operations():
+        op.is_applicable_everywhere.return_value = True
+    target = get_target_for_qdmi(device)
+    assert target.instruction_supported("rx", (0,), parameters=[0.1])
+    assert target.instruction_supported("rzz", (0, 1), parameters=[pi])
+
+
 def test_fixed_rx() -> None:
     """A named rotation fixes the angle without taking a parameter."""
     rx = _operation("rxpi", 1, 0)
@@ -276,12 +288,15 @@ def test_unsupported_qdmi_data() -> None:
         get_target_for_qdmi(device)
     cz.fidelity.return_value = None
     control = _operation("if_else", 0, 0)
+    restricted = _operation("barrier", None, 0)
+    restricted.is_applicable_everywhere.return_value = False
     for operations, reason in (
         ([cz, cz], "Duplicate"),
         ([_operation("rz", 1, 0)], "signature"),
         ([cz, _operation("barrier", 0, 1)], "directive"),
         ([cz, _operation("if_else", 1, 0)], "directive"),
         ([cz, control, control], "directive"),
+        ([cz, restricted], "directive"),
         ([], "no supported operations"),
         ([_operation("move", 2, 0)], "move"),
     ):

@@ -48,6 +48,8 @@ that minor releases may include breaking changes.
 
 ### Fixed
 
+- 🐛 Bind free angles in controlled rotations when generating synthetic routing
+  benchmarks ([#1216]) ([**@simon1hofmann**])
 - 🐛 Correct the phases of controlled rotations in amplitude estimation.
   Regenerate wide `ae` circuits and their reference results ([#1209])
   ([**@simon1hofmann**])
