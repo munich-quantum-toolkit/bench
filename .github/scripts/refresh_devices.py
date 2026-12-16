@@ -62,14 +62,14 @@ def _report(message: str) -> None:
         print(message)
 
 
-def _validate_refresh(model: Target, expected: Target) -> None:
+def _validate_refresh(model: Target, expected: Target, *, check_bounds: bool = True) -> None:
     """Keep every registered placement, including the links that connect the full device."""
     if model.num_qubits != expected.num_qubits or not set(expected.operation_names) <= set(model.operation_names):
         msg = f"Review the width and native gates for {expected.description} before updating its snapshot."
         _report(msg)
         raise ValueError(msg)
 
-    if "rzz" in expected.operation_names:
+    if check_bounds and "rzz" in expected.operation_names:
         # The adapter accepts only one bounded RZZ domain.
         bounded = model.gate_has_angle_bounds("rzz")
         if bounded != expected.gate_has_angle_bounds("rzz"):
@@ -127,14 +127,15 @@ def capture(name: str, provider: Literal["iqm", "braket"]) -> str:
             msg = "Refusing to export credentials."
             raise ValueError(msg)
     model = load_snapshot(name, provider=data)
+    _validate_refresh(model, get_device(name))
     previous = provider_snapshot(name)
-    if previous is None:
-        _validate_refresh(model, get_device(name))
-    else:
-        # Compare provider measurements before adding catalog estimates or virtual rotations.
+    if previous is not None:
+        # Catalog estimates and virtual rotations can hide lost measurements.
+        # The offline targets already carry the provider's angle bounds.
         _validate_refresh(
             target_from_snapshot({**data, "virtual_rz": False}),
             target_from_snapshot({**previous, "virtual_rz": False}),
+            check_bounds=False,
         )
     get_benchmark("ghz", BenchmarkLevel.MAPPED, 3, target=model)
     return payload

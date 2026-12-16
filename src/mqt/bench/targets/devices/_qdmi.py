@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import json
 from itertools import permutations
-from math import pi
+from math import perm, pi
 from typing import TYPE_CHECKING, Literal
 
 from ..gatesets._gates import FIXED_RX, target_instruction
@@ -65,7 +65,7 @@ def _read_operations(
     sites: list[Device.Site],
     *,
     device_id: str,
-    all_to_all: bool,
+    all_to_all: bool | None,
     homogeneous: bool,
 ) -> dict[str, Operation]:
     """Share the placements across variants, but read each fixed angle's calibration."""
@@ -79,21 +79,27 @@ def _read_operations(
 
     # site_pairs() maps both an absent list and a malformed list to None.
     reported = op.sites()
-    if reported:
-        if len(reported) % width:
+    everywhere = _applicable_everywhere(op)
+    if reported is not None:
+        if not reported or len(reported) % width:
             msg = f"Incomplete placement for {raw!r}."
             raise ValueError(msg)
         locations = [tuple(reported[i : i + width]) for i in range(0, len(reported), width)]
+        complete = len(locations) == perm(len(sites), width)
+        if everywhere is not None and everywhere != complete:
+            msg = f"Conflicting placement information for {raw!r}."
+            raise ValueError(msg)
         global_scope = width == 1 and reported == sites
     else:
-        everywhere = _applicable_everywhere(op)
-        if everywhere is None:
-            everywhere = homogeneous and reported is None
-        if not everywhere:
+        complete = homogeneous if everywhere is None else everywhere
+        if not complete:
             msg = f"Missing placement information for {raw!r}."
             raise ValueError(msg)
         locations = None
         global_scope = width == 1 or all_to_all
+    if width == 2 and complete and all_to_all is False:
+        msg = f"Global placement for {raw!r} requires full connectivity."
+        raise ValueError(msg)
 
     def calibrated(params: tuple[float, ...] = ()) -> Operation:
         duration, fidelity = op.duration((), params), op.fidelity((), params)
@@ -180,8 +186,12 @@ def snapshot_device(device: Device, *, provider: Literal["iqm", "braket"] | None
     if all_to_all is None:
         metadata = device.query_custom_property(CustomProperty.CUSTOM2, bytes)
         homogeneous = (metadata or b"").rstrip(b"\0") == b"mqt.compiler-target.v1:all-to-all-homogeneous"
-        all_to_all = homogeneous
-    edges = None if all_to_all else device.coupling_map()
+        if homogeneous:
+            all_to_all = True
+    edges = device.coupling_map()
+    if edges is not None and all_to_all is not None and all_to_all != (len(edges) == perm(len(sites), 2)):
+        msg = "The coupling map conflicts with the device's connectivity flag."
+        raise ValueError(msg)
     data: Snapshot = {
         "schema_version": 1,
         "name": device.id,
@@ -195,9 +205,9 @@ def snapshot_device(device: Device, *, provider: Literal["iqm", "braket"] | None
         "sites": [{"index": s.index(), "name": s.name(), "t1": s.t1(), "t2": s.t2()} for s in sites],
         "duration_unit": device.duration_unit(),
         "duration_scale_factor": device.duration_scale_factor(),
-        "coupling_map": "all-to-all"
-        if all_to_all
-        else ([[a.index(), b.index()] for a, b in edges] if edges is not None else None),
+        "coupling_map": [[a.index(), b.index()] for a, b in edges]
+        if edges is not None
+        else ("all-to-all" if all_to_all else None),
         "operations": {},
     }
     if provider == "iqm":
@@ -233,18 +243,22 @@ def snapshot_device(device: Device, *, provider: Literal["iqm", "braket"] | None
     if not operations:
         msg = "Device has no supported operations."
         raise ValueError(msg)
-    # A manifest can rename a Braket device. Match the complete Forte signature
-    # before adding a virtual Z rotation to a target with an unknown provider.
-    forte = {"gpi", "gpi2", "rzz"} <= operations.keys() and "angle_bounds" in operations["rzz"]
-    forte_signature = (
-        all_to_all
+    # Infer a renamed Forte only from its full signature, including the ZZ limits.
+    if (
+        provider is None
+        and all_to_all
         and operations.keys() == {"gpi", "gpi2", "rzz", "measure"}
         and operations["rzz"].get("source_name") == "zz"
-    )
-    ibex = {"r", "rxx", "rz"} <= operations.keys()
-    if (provider == "braket" and (ibex or forte)) or (forte and provider is None and forte_signature):
-        # Record the MQT Bench frame convention separately from provider data.
-        data["virtual_rz"] = True
+        and "angle_bounds" in operations["rzz"]
+    ):
+        provider = "braket"
+    if provider == "braket":
+        forte = {"gpi", "gpi2", "rzz"} <= operations.keys()
+        if forte and "angle_bounds" not in operations["rzz"]:
+            msg = f"Missing Forte ZZ parameter domain on {device.id!r}."
+            raise ValueError(msg)
+        if forte or {"r", "rxx", "rz"} <= operations.keys():
+            data["virtual_rz"] = True
     return data
 
 

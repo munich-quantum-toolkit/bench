@@ -106,7 +106,7 @@ def prepare_target(target: Target, *, native_num_qubits: int | None = None) -> t
             qubit_properties=target.qubit_properties,
             concurrent_measurements=target.concurrent_measurements,
         )
-    library = EquivalenceLibrary(base=StandardEquivalenceLibrary)
+    library = None
     for name in target.operation_names:
         alias = standard_gates.get(name)
         standard_name = alias[0].name if alias else name
@@ -123,6 +123,8 @@ def prepare_target(target: Target, *, native_num_qubits: int | None = None) -> t
             compilation_target.add_instruction(operation, properties, name=standard_name, **bounds)
         if alias is None:
             continue
+        if library is None:
+            library = EquivalenceLibrary(base=StandardEquivalenceLibrary)
         standard_gate, angle, phase = alias
         if name in {"gpi", "gpi2"}:
             gate = GPIGate(angle) if name == "gpi" else GPI2Gate(angle)
@@ -133,12 +135,10 @@ def prepare_target(target: Target, *, native_num_qubits: int | None = None) -> t
         rule = QuantumCircuit(1, global_phase=phase)
         rule.append(gate, [0])
         library.add_equivalence(standard_gate, rule)
-    lowering = (
-        PassManager(BasisTranslator(library, list(target.operation_names), target=None if native else target))
-        if standard_gates
-        else None
-    )
-    return compilation_target, lowering
+    if library is None:
+        return compilation_target, None
+    translator = BasisTranslator(library, list(target.operation_names), target=None if native else target)
+    return compilation_target, PassManager(translator)
 
 
 def add_fractional_gates(target: Target) -> None:

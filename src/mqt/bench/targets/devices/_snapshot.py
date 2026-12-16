@@ -180,14 +180,15 @@ def target_from_snapshot(data: Snapshot, *, model: Snapshot | None = None) -> Ta
     """Create a fresh Qiskit target with times in seconds."""
     _check_version(data["schema_version"])
     edges = data["coupling_map"]
+    couplings = None
     if isinstance(edges, list):
-        seen = set()
+        couplings = set()
         for edge in edges:
             pair = tuple(edge)
-            if not _valid_sites(pair, 2, data["num_qubits"]) or pair in seen:
+            if not _valid_sites(pair, 2, data["num_qubits"]) or pair in couplings:
                 msg = f"Invalid or duplicate coupling {pair}."
                 raise ValueError(msg)
-            seen.add(pair)
+            couplings.add(pair)
     tick = _tick(data)
     sites = data.get("sites")
     qubit_properties = None
@@ -209,13 +210,18 @@ def target_from_snapshot(data: Snapshot, *, model: Snapshot | None = None) -> Ta
         instruction = target_instruction(name, parameters, (definition or op).get("parameter_names"))
         estimate = _properties(definition, model_tick) if definition is not None else None
         properties = _instruction_properties(data, op, instruction.num_qubits, tick, estimate)
+        if couplings is not None and instruction.num_qubits == 2 and "placements" in op:
+            for pair in properties:
+                if pair not in couplings and not (op.get("symmetric") and pair[::-1] in couplings):
+                    msg = f"The placement {pair} for {name!r} is absent from the coupling map."
+                    raise ValueError(msg)
         if model is not None and (
             definition is None or "placements" in op or data["coupling_map"] != model["coupling_map"]
         ):
             # Keep seeded routing independent of the order in each provider report.
             order = _uniform_sites(model, instruction.num_qubits) if definition is not None else ()
-            ordered = {qargs: properties[qargs] for qargs in order if qargs in properties}
-            ordered.update((qargs, properties[qargs]) for qargs in sorted(properties.keys() - ordered.keys()))
+            ordered = {qargs: properties.pop(qargs) for qargs in order if qargs in properties}
+            ordered.update(sorted(properties.items()))
             properties = ordered
         if name == "rz" and data.get("virtual_rz"):
             for value in properties.values():

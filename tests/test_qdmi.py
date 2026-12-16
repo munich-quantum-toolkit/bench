@@ -188,6 +188,12 @@ def test_braket_ionq(device_id: str, *, standard: bool) -> None:
     assert model["rz"][0,].duration == model["rz"][0,].error == 0
     circuit = get_benchmark("ghz", BenchmarkLevel.MAPPED, 2, target=model)
     assert circuit.count_ops()["rzz"] == 1
+    zz.parameter_domain.return_value = []
+    zz.query_custom_property.return_value = None
+    if device_id == "custom.qpu":
+        assert get_target_for_qdmi(device).instruction_supported("rzz", (0, 1), parameters=[pi])
+    with pytest.raises(ValueError, match="parameter domain"):
+        get_target_for_qdmi(device, provider="braket" if device_id == "custom.qpu" else None)
 
 
 @pytest.mark.parametrize("device_id", ["amazon.braket.aqt.ibex-q1", "amazon.braket.lab-model"])
@@ -268,6 +274,24 @@ def test_fixed_rx() -> None:
         get_target_for_qdmi(device)
 
 
+@pytest.mark.parametrize("everywhere", [True, False])
+def test_inconsistent_placements(*, everywhere: bool) -> None:
+    """Explicit lists must agree with the corresponding QDMI flags."""
+    cx = _operation("cx", 2, 0)
+    device = _device("example", cx)
+    first, second = device.sites()
+    pairs = [(first, second)] if everywhere else [(first, second), (second, first)]
+    cx.sites.return_value = [site for pair in pairs for site in pair]
+    cx.is_applicable_everywhere.return_value = everywhere
+    with pytest.raises(ValueError, match="placement"):
+        get_target_for_qdmi(device)
+    cx.is_applicable_everywhere.return_value = None
+    device.coupling_map.return_value = pairs
+    device.is_fully_connected.return_value = everywhere
+    with pytest.raises(ValueError, match="coupling"):
+        get_target_for_qdmi(device)
+
+
 def test_unsupported_qdmi_data() -> None:
     """Do not infer missing placements, guess units or drop unknown operations."""
     cz = _operation("cz", 2, 0)
@@ -275,6 +299,11 @@ def test_unsupported_qdmi_data() -> None:
     device.is_fully_connected.return_value = True
     with pytest.raises(ValueError, match="placement"):
         get_target_for_qdmi(device)
+    device.is_fully_connected.return_value = False
+    cz.is_applicable_everywhere.return_value = True
+    with pytest.raises(ValueError, match="connectivity"):
+        get_target_for_qdmi(device)
+    cz.is_applicable_everywhere.return_value = None
     device.is_fully_connected.return_value = None
     device.query_custom_property.return_value = b"mqt.compiler-target.v1:all-to-all-homogeneous"
     for sites in ([], device.sites()[:1]):
@@ -338,6 +367,8 @@ def test_invalid_snapshot() -> None:
         with pytest.raises(ValueError, match="coupling"):
             target_from_snapshot({**data, "coupling_map": [edge]})
     placements = data["operations"]["cz"]["placements"]
+    with pytest.raises(ValueError, match="coupling"):
+        target_from_snapshot({**data, "coupling_map": data["coupling_map"][1:]})
     placements.append(placements[0])
     with pytest.raises(ValueError, match="duplicate operation placement"):
         target_from_snapshot(data)
@@ -385,7 +416,13 @@ def test_iqm_refresh(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
 
     # A provider may reorder new links and the placements of a new gate between reports.
     first, second, third, fourth, fifth = local.sites()[:5]
-    device.coupling_map.return_value = [*(local.coupling_map() or []), (first, third), (first, fifth)]
+    device.coupling_map.return_value = [
+        *(local.coupling_map() or []),
+        (first, third),
+        (first, fifth),
+        (second, first),
+        (fourth, first),
+    ]
     cz.sites.return_value.extend([first, third, first, fifth])
     cx = _operation("cx", 2, 0)
     cx.sites.return_value = [first, second, second, first, first, fourth, fourth, first]
@@ -403,7 +440,7 @@ def test_iqm_refresh(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     cz.fidelity.return_value = None
     with pytest.raises(ValueError, match="cz error"):
         capture(name, "iqm")
-    cz.sites.return_value = [first, second, second, third]
+    cz.sites.return_value = [first, second]
     with pytest.raises(ValueError, match="Missing cz placements"):
         capture(name, "iqm")
     device.operations.return_value = [op for op in local.operations() if op.name() != "measure"]
@@ -477,6 +514,22 @@ def test_braket_refresh(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None
         assert report["source"]["device_id"] == device_id
         assert get_device(name).gate_has_angle_bounds("rzz")
     assert "ionq_forte_36 now restricts RZZ to [0, π/2]" in summary.read_text(encoding="utf-8")
+
+    # Explicit RZ placements must cover every site that had a virtual rotation.
+    name = "ionq_forte_enterprise_36"
+    enterprise = devices[forte_ids[name]]
+    enterprise.operations.return_value = (*enterprise.operations(), rz)
+    rz.sites.return_value = enterprise.sites()[:3]
+    with pytest.raises(ValueError, match="Missing rz placements"):
+        refresh["capture"](name, "braket")
+    rz.sites.return_value = None
+    payload = refresh["capture"](name, "braket")
+    assert json.loads(payload)["operations"]["rz"]["duration"] is None
+    (output / f"{name}.qdmi.json").write_text(payload, encoding="utf-8")
+    rotation = get_device(name)["rz"][0,]
+    assert rotation.duration == 0
+    assert rotation.error == pytest.approx(0.002)
+
     # A virtual rotation must not hide a lost provider measurement.
     rz.fidelity.return_value = None
     with pytest.raises(ValueError, match="rz error"):

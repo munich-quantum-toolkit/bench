@@ -46,10 +46,11 @@ classical control (`if_else`) and treats CZ gates as bidirectional.
 
 Review the capture summary linked in the PR. A new RZZ angle limit of `[0, π/2]`
 radians on Forte can change gate counts when the compiler folds angles into this
-range. The workflow rejects the loss of existing angle limits, gates or
-placements and any change in device width.
+range. Each refresh checks the offline target, including virtual rotations. The
+workflow rejects the loss of existing angle limits, gates or placements and any
+change in device width.
 
-On later refreshes, the tool compares provider reports after applying each
+On later refreshes, the tool also compares provider reports after applying each
 provider's device-wide gate values. It reports and rejects the loss of a known
 duration, error or coherence time even if a catalog estimate exists. There is no
 override. Review the diff and run the test suite before merging.
