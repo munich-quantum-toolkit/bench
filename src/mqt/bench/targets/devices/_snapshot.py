@@ -15,13 +15,13 @@ from functools import cache
 from importlib.resources import files
 from itertools import permutations
 from math import isfinite
-from typing import TYPE_CHECKING, Literal, NotRequired, TypedDict
+from typing import TYPE_CHECKING, Literal, NotRequired, TypedDict, cast
 
-from qiskit.circuit import Barrier, IfElseOp, Parameter
+from qiskit.circuit import Barrier, BreakLoopOp, ContinueLoopOp, IfElseOp, Parameter
 from qiskit.circuit.library.standard_gates import get_standard_gate_name_mapping
-from qiskit.transpiler import InstructionProperties, QubitProperties, Target
+from qiskit.transpiler import CouplingMap, InstructionProperties, QubitProperties, Target
 
-from ..gatesets import custom_gate_factories
+from ..gatesets import custom_gate_factories, get_gateset
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
@@ -57,6 +57,7 @@ class Operation(Calibration):
 
     placements: NotRequired[list[Placement]]
     angle_bounds: NotRequired[list[tuple[float, float]]]
+    parameter_names: NotRequired[list[str]]
     source_name: NotRequired[str]
     symmetric: NotRequired[bool]
 
@@ -168,11 +169,15 @@ def _instruction_properties(
     return result
 
 
-def target_from_snapshot(data: Snapshot, *, shared_angles: bool = False) -> Target:
-    """Create a fresh Qiskit target with times in seconds."""
-    if data["schema_version"] != 1:
-        msg = f"Unsupported device snapshot version {data['schema_version']}."
+def _check_version(version: int) -> None:
+    if version != 1:
+        msg = f"Unsupported device snapshot version {version}."
         raise ValueError(msg)
+
+
+def target_from_snapshot(data: Snapshot) -> Target:
+    """Create a fresh Qiskit target with times in seconds."""
+    _check_version(data["schema_version"])
     edges = data["coupling_map"]
     if isinstance(edges, list):
         seen = set()
@@ -200,12 +205,11 @@ def target_from_snapshot(data: Snapshot, *, shared_angles: bool = False) -> Targ
     operations = data["operations"]
     if data.get("virtual_rz") and "rz" not in operations:
         operations = {**operations, "rz": Operation(duration=None, error=None)}
-    # The bundled models share one rotation angle per target. R also has a phase.
-    theta = Parameter("theta") if shared_angles else None
+    parameters: dict[str, Parameter] = {}
     for name, op in operations.items():
         instruction = device_instruction(name)
-        if theta is not None and name in {"r", "rz", "rxx", "rzz", "gpi", "gpi2"}:
-            instruction.params = [theta, Parameter("phi")] if name == "r" else [theta]
+        if "parameter_names" in op:
+            instruction.params = [parameters.setdefault(key, Parameter(key)) for key in op["parameter_names"]]
         properties = _instruction_properties(data, op, instruction.num_qubits, tick)
         if name == "rz" and data.get("virtual_rz"):
             for value in properties.values():
@@ -220,15 +224,47 @@ def target_from_snapshot(data: Snapshot, *, shared_angles: bool = False) -> Targ
 
 
 @cache
-def _read_snapshot(name: str) -> Snapshot:
-    path = files("mqt.bench.targets.devices").joinpath("snapshots", f"{name}.json")
-    data: Snapshot = json.loads(path.read_text(encoding="utf-8"))
-    if data["name"] != name:
-        msg = f"Expected a snapshot for {name!r}."
-        raise ValueError(msg)
-    return data
+def catalog() -> dict[str, dict]:
+    """Read the built-in model definitions once, keyed by device name."""
+    path = files("mqt.bench.targets.devices").joinpath("catalog.json")
+    data = json.loads(path.read_text(encoding="utf-8"))
+    _check_version(data["schema_version"])
+    return data["devices"]
+
+
+def _generic_target(model: dict) -> Target:
+    """Reproduce Qiskit synthetic calibrations with a fixed seed and ordered edges."""
+    from qiskit.providers.fake_provider import GenericBackendV2  # ruff:ignore[import-outside-top-level]
+
+    backend = model["generic_backend"]
+    coupling = CouplingMap.from_grid(*backend["grid"]) if "grid" in backend else model["coupling_map"]
+    target = GenericBackendV2(
+        num_qubits=model["num_qubits"],
+        coupling_map=coupling,
+        basis_gates=get_gateset(backend["gateset"]),
+        noise_info=True,
+        seed=backend["seed"],
+        control_flow=True,
+    ).target
+    # GenericBackendV2 can register loop jumps as 'break' and 'continue'.
+    for name, operation in (("break_loop", BreakLoopOp), ("continue_loop", ContinueLoopOp)):
+        if name not in target.operation_names:
+            target.add_instruction(operation, name=name)
+    return target
 
 
 def load_snapshot(name: str) -> Target:
-    """Load a bundled model without opening a device session."""
-    return target_from_snapshot(_read_snapshot(name), shared_angles=True)
+    """Build a fresh target from its catalog entry."""
+    model = catalog()[name]
+    if "fractional_base" in model:
+        from ..gatesets.ibm import add_fractional_gates  # ruff:ignore[import-outside-top-level]
+
+        target = load_snapshot(model["fractional_base"])
+        add_fractional_gates(target)
+    elif "generic_backend" in model:
+        target = _generic_target(model)
+    else:
+        snapshot = cast("Snapshot", {**model, "schema_version": 1, "name": name})
+        return target_from_snapshot(snapshot)
+    target.description = name
+    return target

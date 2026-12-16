@@ -197,13 +197,14 @@ resynthesis.
 
 Use `get_device(name)` to obtain a fresh target for mapped compilation.
 `get_available_device_names()` lists the models available in your installation.
-All built-in models work offline. MQT Bench ships versioned JSON snapshots for
-AQT, IonQ, IQM and Rigetti. You can use them without provider packages or
-credentials. For each gate, MQT Bench uses the duration and error for the
-selected qubits. If either value is missing, it uses the corresponding
-device-wide value for that gate, or `None` if the device supplies neither. MQT
-Bench models virtual Z rotations on Forte and IBEX with zero duration and error
-when both values are missing.
+All built-in models work offline without provider packages or credentials. MQT
+Bench stores the device definitions in one versioned JSON catalog. IBM models
+use Qiskit's `GenericBackendV2` with a fixed seed for synthetic calibration.
+Fractional Heron shares Heron's connectivity and adds RX and RZZ gates. For each
+gate, MQT Bench uses the duration and error for the selected qubits. If either
+value is missing, it uses the corresponding device-wide value for that gate, or
+`None` if the device supplies neither. MQT Bench models virtual Z rotations on
+Forte and IBEX with zero duration and error when both values are missing.
 
 | Device                     | Architecture                  |
 | -------------------------- | ----------------------------- |

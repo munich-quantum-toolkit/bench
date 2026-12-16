@@ -6,57 +6,22 @@
 #
 # Licensed under the MIT License
 
-"""Initialization of the devices module."""
+"""Built-in and user-defined device targets."""
 
 # ruff: file-ignore[non-empty-init-module]
 
 from __future__ import annotations
 
-import importlib
-import importlib.resources as ir
 from collections.abc import Callable
 
 from qiskit.transpiler import Target
 
-from ._registry import device_names, get_device_by_name
-from ._registry import register_device as _register_device
+from ._snapshot import catalog, load_snapshot
+
+__all__ = ["get_available_device_names", "get_device", "register_device"]
 
 _DeviceFactory = Callable[[], Target]
-
-_DISCOVERED_MODULES: set[str] = {
-    entry.name.removesuffix(".py")
-    for entry in ir.files(__name__).iterdir()
-    if entry.is_file() and entry.name.endswith(".py") and not entry.name.startswith("_")
-}
-
-__all__ = [
-    "get_available_device_names",
-    "get_device",
-    "register_device",
-]
-
-
-def _module_from_device_name(device_name: str) -> str:
-    """Return the module filename that should contain device_name.
-
-    The rule is the same as for gatesets: take everything before the first
-    underscore (``ibm_heron_156`` → ``ibm``).  If no underscore is present, the
-    whole name is assumed to be the module.
-    """
-    return device_name.split("_", 1)[0]
-
-
-def _ensure_loaded(device_name: str) -> None:
-    """Import the module expected to register device_name, if necessary."""
-    if device_name in device_names():
-        return  # already registered
-
-    module_name = _module_from_device_name(device_name)
-    if module_name not in _DISCOVERED_MODULES:
-        msg = f"'{device_name}' is not a supported device. Known modules: {sorted(_DISCOVERED_MODULES)}"
-        raise ValueError(msg)
-
-    importlib.import_module(f"{__package__}.{module_name}")
+_CUSTOM_DEVICES: dict[str, _DeviceFactory] = {}
 
 
 def register_device(device_name: str) -> Callable[[_DeviceFactory], _DeviceFactory]:
@@ -67,23 +32,30 @@ def register_device(device_name: str) -> Callable[[_DeviceFactory], _DeviceFacto
     Raises:
         ValueError: If a built-in or custom factory already uses the name.
     """
-    if _module_from_device_name(device_name) in _DISCOVERED_MODULES:
-        _ensure_loaded(device_name)
-    return _register_device(device_name)
+
+    def register(factory: _DeviceFactory) -> _DeviceFactory:
+        if device_name in catalog() or device_name in _CUSTOM_DEVICES:
+            msg = f"Device name '{device_name}' already registered"
+            raise ValueError(msg)
+        _CUSTOM_DEVICES[device_name] = factory
+        return factory
+
+    return register
 
 
 def get_available_device_names() -> list[str]:
-    """Return all registered devices.
-
-    Import all discovered modules to load the complete catalogue.
-    """
-    for module in _DISCOVERED_MODULES:
-        importlib.import_module(f"{__package__}.{module}")
-
-    return sorted(device_names())
+    """Return all built-in and custom device names."""
+    return sorted([*catalog(), *_CUSTOM_DEVICES])
 
 
 def get_device(device_name: str) -> Target:
-    """Return a fresh device target from the registered factory."""
-    _ensure_loaded(device_name)
-    return get_device_by_name(device_name)
+    """Return a fresh device target from the catalog or a custom factory."""
+    if device_name in _CUSTOM_DEVICES:
+        return _CUSTOM_DEVICES[device_name]()
+    if device_name not in catalog():
+        families = {name.partition("_")[0] for name in catalog()}
+        if device_name.partition("_")[0] not in families:
+            msg = f"'{device_name}' is not a supported device. Known families: {sorted(families)}"
+            raise ValueError(msg)
+        raise KeyError(device_name)
+    return load_snapshot(device_name)

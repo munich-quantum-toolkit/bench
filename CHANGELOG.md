@@ -26,9 +26,9 @@ that minor releases may include breaking changes.
 
 ### Changed
 
-- ✨ Load AQT, IonQ, IQM and Rigetti targets from offline snapshots with
-  `get_device()`, including IonQ Forte Enterprise and the logical IQM Sirius
-  model. Use `get_target_for_qdmi()` to map benchmarks to an open QDMI device
+- ✨ Use `get_device()` in place of vendor-specific factories to load the
+  offline device catalog, including IonQ Forte Enterprise and logical IQM
+  Sirius. Use `get_target_for_qdmi()` to map benchmarks to an open QDMI device
   ([#1216]) ([**@simon1hofmann**])
 - ⚡ Skip graph construction for QAOA circuits with zero layers ([#1210])
   ([**@simon1hofmann**])
