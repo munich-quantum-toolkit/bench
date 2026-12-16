@@ -271,7 +271,7 @@
         "device_id": "amazon.braket.ionq.forte-enterprise-1"
       },
       "num_qubits": 36,
-      "duration_unit": null,
+      "duration_unit": "s",
       "coupling_map": "all-to-all",
       "operations": {
         "gpi": {
@@ -291,11 +291,11 @@
           "duration": null
         },
         "rz": {
-          "duration": null,
+          "duration": 0,
+          "error": 0,
           "parameter_names": ["theta"]
         }
-      },
-      "virtual_rz": true
+      }
     },
     "iqm_crystal_20": {
       "source": {

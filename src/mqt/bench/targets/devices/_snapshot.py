@@ -47,7 +47,6 @@ class Snapshot(TypedDict):
     coupling_map: list[list[int]] | Literal["all-to-all"] | None
     operations: dict[str, Operation]
     if_else: NotRequired[bool]
-    virtual_rz: NotRequired[bool]
 
 
 def _seconds(value: float | None, tick: float | None) -> float | None:
@@ -125,10 +124,6 @@ def target_from_snapshot(data: Snapshot) -> Target:
     for name, op in operations.items():
         instruction = target_instruction(name, parameters, op.get("parameter_names"))
         properties = _instruction_properties(data, op, instruction.num_qubits, tick)
-        if name == "rz" and data.get("virtual_rz"):
-            for value in properties.values():
-                if value.duration is None and value.error is None:
-                    value.duration = value.error = 0
         target.add_instruction(instruction, properties, name=name, angle_bounds=op.get("angle_bounds"))
     if data.get("if_else"):
         target.add_instruction(IfElseOp, name="if_else")
