@@ -15,7 +15,7 @@ from typing import TYPE_CHECKING
 import numpy as np
 from qiskit.circuit import QuantumCircuit
 
-from ._registry import register_benchmark
+from ._registry import record_reference, register_benchmark
 
 if TYPE_CHECKING:
     from qiskit.circuit.gate import Gate
@@ -97,4 +97,5 @@ def create_circuit(num_qubits: int, balanced: bool = True) -> QuantumCircuit:
     qc = dj_algorithm(oracle_gate, num_qubits)
     qc.name = "dj"
 
+    record_reference(qc, "exact", outcome=("1" if balanced else "0") * num_qubits)
     return qc

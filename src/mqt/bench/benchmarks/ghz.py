@@ -12,7 +12,7 @@ from __future__ import annotations
 
 from qiskit.circuit import QuantumCircuit, QuantumRegister
 
-from ._registry import register_benchmark
+from ._registry import record_reference, register_benchmark
 
 
 @register_benchmark("ghz", description="GHZ State")
@@ -36,4 +36,5 @@ def create_circuit(num_qubits: int) -> QuantumCircuit:
         qc.cx(q[num_qubits - i], q[num_qubits - i - 1])
     qc.measure_all()
 
+    record_reference(qc, "ghz")
     return qc

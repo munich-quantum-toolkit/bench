@@ -16,6 +16,8 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping
 
+    from qiskit import QuantumCircuit
+
     from . import _BenchmarkFactory
 
 
@@ -28,6 +30,15 @@ class BenchmarkInfo:
 
 
 _REGISTRY: dict[str, BenchmarkInfo] = {}
+
+
+def record_reference(circuit: QuantumCircuit, model: str, **parameters: int | str) -> None:
+    """Keep the resolved logical output with the benchmark through compilation."""
+    circuit.metadata.setdefault("mqt_bench_generation", {})["reference"] = {
+        "model": model,
+        "num_bits": circuit.num_clbits,
+        **parameters,
+    }
 
 
 def register_benchmark(benchmark_name: str, description: str = "") -> Callable[[_BenchmarkFactory], _BenchmarkFactory]:
