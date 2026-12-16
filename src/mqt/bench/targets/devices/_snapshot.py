@@ -180,14 +180,15 @@ def target_from_snapshot(data: Snapshot) -> Target:
     """Create a fresh Qiskit target with times in seconds."""
     _check_version(data["schema_version"])
     edges = data["coupling_map"]
+    couplings = None
     if isinstance(edges, list):
-        seen = set()
+        couplings = set()
         for edge in edges:
             pair = tuple(edge)
-            if not _valid_sites(pair, 2, data["num_qubits"]) or pair in seen:
+            if not _valid_sites(pair, 2, data["num_qubits"]) or pair in couplings:
                 msg = f"Invalid or duplicate coupling {pair}."
                 raise ValueError(msg)
-            seen.add(pair)
+            couplings.add(pair)
     tick = _tick(data)
     sites = data.get("sites")
     qubit_properties = None
@@ -206,6 +207,11 @@ def target_from_snapshot(data: Snapshot) -> Target:
     for name, op in operations.items():
         instruction = target_instruction(name, parameters, op.get("parameter_names"))
         properties = _instruction_properties(data, op, instruction.num_qubits, tick)
+        if couplings is not None and instruction.num_qubits == 2 and "placements" in op:
+            for pair in properties:
+                if pair not in couplings and not (op.get("symmetric") and pair[::-1] in couplings):
+                    msg = f"The placement {pair} for {name!r} is absent from the coupling map."
+                    raise ValueError(msg)
         if name == "rz" and data.get("virtual_rz"):
             for value in properties.values():
                 if value.duration is None and value.error is None:

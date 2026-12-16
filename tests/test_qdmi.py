@@ -181,6 +181,12 @@ def test_braket_ionq(device_id: str, *, standard: bool) -> None:
     assert model["rz"][0,].duration == model["rz"][0,].error == 0
     circuit = get_benchmark("ghz", BenchmarkLevel.MAPPED, 2, target=model)
     assert circuit.count_ops()["rzz"] == 1
+    zz.parameter_domain.return_value = []
+    zz.query_custom_property.return_value = None
+    if device_id == "custom.qpu":
+        assert get_target_for_qdmi(device).instruction_supported("rzz", (0, 1), parameters=[pi])
+    with pytest.raises(ValueError, match="parameter domain"):
+        get_target_for_qdmi(device, provider="braket" if device_id == "custom.qpu" else None)
 
 
 @pytest.mark.parametrize("device_id", ["amazon.braket.aqt.ibex-q1", "amazon.braket.lab-model"])
@@ -261,6 +267,24 @@ def test_fixed_rx() -> None:
         get_target_for_qdmi(device)
 
 
+@pytest.mark.parametrize("everywhere", [True, False])
+def test_inconsistent_placements(*, everywhere: bool) -> None:
+    """Explicit lists must agree with the corresponding QDMI flags."""
+    cx = _operation("cx", 2, 0)
+    device = _device("example", cx)
+    first, second = device.sites()
+    pairs = [(first, second)] if everywhere else [(first, second), (second, first)]
+    cx.sites.return_value = [site for pair in pairs for site in pair]
+    cx.is_applicable_everywhere.return_value = everywhere
+    with pytest.raises(ValueError, match="placement"):
+        get_target_for_qdmi(device)
+    cx.is_applicable_everywhere.return_value = None
+    device.coupling_map.return_value = pairs
+    device.is_fully_connected.return_value = everywhere
+    with pytest.raises(ValueError, match="coupling"):
+        get_target_for_qdmi(device)
+
+
 def test_unsupported_qdmi_data() -> None:
     """Do not infer missing placements, guess units or drop unknown operations."""
     cz = _operation("cz", 2, 0)
@@ -268,6 +292,11 @@ def test_unsupported_qdmi_data() -> None:
     device.is_fully_connected.return_value = True
     with pytest.raises(ValueError, match="placement"):
         get_target_for_qdmi(device)
+    device.is_fully_connected.return_value = False
+    cz.is_applicable_everywhere.return_value = True
+    with pytest.raises(ValueError, match="connectivity"):
+        get_target_for_qdmi(device)
+    cz.is_applicable_everywhere.return_value = None
     device.is_fully_connected.return_value = None
     device.query_custom_property.return_value = b"mqt.compiler-target.v1:all-to-all-homogeneous"
     for sites in ([], device.sites()[:1]):
@@ -331,6 +360,8 @@ def test_invalid_snapshot() -> None:
         with pytest.raises(ValueError, match="coupling"):
             target_from_snapshot({**data, "coupling_map": [edge]})
     placements = data["operations"]["cz"]["placements"]
+    with pytest.raises(ValueError, match="coupling"):
+        target_from_snapshot({**data, "coupling_map": data["coupling_map"][1:]})
     placements.append(placements[0])
     with pytest.raises(ValueError, match="duplicate operation placement"):
         target_from_snapshot(data)
