@@ -204,12 +204,15 @@ def test_gateset_targets_are_independent() -> None:
     """Each requested width gets independent gate parameters and target metadata."""
     first = get_target_for_gateset("ionq_forte", 3)
     first.description = "Custom target"
+    phase = first.operation_from_name("gpi").params[0]
+    assert phase == first.operation_from_name("gpi2").params[0]
     first.operation_from_name("gpi").params[0] = 0.5
     second = get_target_for_gateset("ionq_forte", 5)
     assert first.num_qubits == 3
     assert second.num_qubits == 5
     assert second.description == "ionq_forte"
     assert isinstance(second.operation_from_name("gpi").params[0], Parameter)
+    assert phase != second.operation_from_name("gpi").params[0]
     assert second.instruction_supported("rzz", (3, 4))
     assert not second.instruction_supported("rzz", (4, 5))
 
@@ -533,10 +536,15 @@ def test_ibm_device_loop_jumps(device: str) -> None:
     assert counts["break_loop"] == counts["continue_loop"] == 1
 
 
-def test_fractional_heron_device() -> None:
-    """Fractional gates share the Heron sites and couplings."""
-    target = get_device("ibm_heron_156_fractional")
-    assert target.num_qubits == 156
+@pytest.mark.parametrize("mapped", [False, True])
+def test_fractional_heron(*, mapped: bool) -> None:
+    """Heron RX and RZZ share a bindable angle and use the sites of SX and CZ."""
+    target = get_device("ibm_heron_156_fractional") if mapped else get_target_for_gateset("ibm_heron_fractional", 2)
+    assert target.num_qubits == (156 if mapped else 2)
+    circuit = QuantumCircuit(2)
+    circuit.append(target.operation_from_name("rx"), [0])
+    circuit.append(target.operation_from_name("rzz"), [0, 1])
+    assert circuit.assign_parameters({"theta": 0.37}).num_parameters == 0
     assert target.qargs_for_operation_name("rx") == target.qargs_for_operation_name("sx")
     assert target.qargs_for_operation_name("rzz") == target.qargs_for_operation_name("cz")
     assert target.instruction_supported("rzz", (0, 1), parameters=[np.pi / 2])

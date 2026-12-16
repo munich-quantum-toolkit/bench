@@ -18,16 +18,13 @@ from math import isfinite
 from typing import TYPE_CHECKING, Literal, NotRequired, TypedDict, cast
 
 from qiskit.circuit import Barrier, BreakLoopOp, ContinueLoopOp, IfElseOp, Parameter
-from qiskit.circuit.library.standard_gates import get_standard_gate_name_mapping
 from qiskit.transpiler import CouplingMap, InstructionProperties, QubitProperties, Target
 
 from ..gatesets import add_fractional_gates, get_gateset
-from ..gatesets._gates import custom_gate_factories
+from ..gatesets._gates import target_instruction
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
-
-    from qiskit.circuit import Instruction
 
 
 class Site(TypedDict):
@@ -70,9 +67,9 @@ class Snapshot(TypedDict):
     name: str
     source: dict[str, str | None]
     num_qubits: int
-    sites: list[Site] | None
+    sites: NotRequired[list[Site] | None]
     duration_unit: str | None
-    duration_scale_factor: float | None
+    duration_scale_factor: NotRequired[float | None]
     coupling_map: list[list[int]] | Literal["all-to-all"] | None
     operations: dict[str, Operation]
     if_else: NotRequired[bool]
@@ -80,24 +77,22 @@ class Snapshot(TypedDict):
     virtual_rz: NotRequired[bool]
 
 
-_SECONDS = {"s": 1.0, "ms": 1e-3, "us": 1e-6, "ns": 1e-9, "ps": 1e-12, "fs": 1e-15}
+# QDMI uses case-sensitive ASCII symbols for SI units, including "us" for microseconds.
+_SECONDS = {
+    "s": 1.0,
+    "ds": 1e-1,
+    "cs": 1e-2,
+    "das": 1e1,
+    "hs": 1e2,
+    **{f"{prefix}s": 10.0 ** (-3 * i) for i, prefix in enumerate("munpfazyrq", 1)},
+    **{f"{prefix}s": 10.0 ** (3 * i) for i, prefix in enumerate("kMGTPEZYRQ", 1)},
+}
 
 
-@cache
-def _instructions() -> dict[str, Instruction]:
-    return {
-        **get_standard_gate_name_mapping(),
-        **{name: factory() for name, factory in custom_gate_factories().items()},
-    }
-
-
-def device_instruction(name: str) -> Instruction:
-    """Return a fresh instruction for a supported gate-model operation."""
-    instruction = _instructions().get(name)
-    if instruction is None or instruction.num_qubits not in (1, 2):
-        msg = f"Unsupported device operation {name!r}."
-        raise ValueError(msg)
-    return instruction.copy()
+def _tick(data: Snapshot) -> float | None:
+    unit = data["duration_unit"]
+    scale = data.get("duration_scale_factor")
+    return _SECONDS[unit] * (1.0 if scale is None else scale) if unit in _SECONDS else None
 
 
 def _seconds(value: float | None, tick: float | None) -> float | None:
@@ -109,13 +104,22 @@ def _seconds(value: float | None, tick: float | None) -> float | None:
     return value * tick
 
 
-def _properties(calibration: Calibration, tick: float | None) -> InstructionProperties:
+def _properties(
+    calibration: Calibration, tick: float | None, defaults: InstructionProperties | None = None
+) -> InstructionProperties:
+    """Convert each source to seconds before filling gaps from the next source."""
+    duration = _seconds(calibration["duration"], tick)
     fidelity = calibration.get("fidelity")
     error = calibration.get("error") if fidelity is None else 1 - fidelity
     if error is not None and not 0 <= error <= 1:
         msg = "Operation error and fidelity must be in [0, 1]."
         raise ValueError(msg)
-    return InstructionProperties(duration=_seconds(calibration["duration"], tick), error=error)
+    if defaults is not None:
+        if duration is None:
+            duration = defaults.duration
+        if error is None:
+            error = defaults.error
+    return InstructionProperties(duration=duration, error=error)
 
 
 def _valid_sites(sites: tuple[int, ...], width: int, num_qubits: int) -> bool:
@@ -155,12 +159,7 @@ def _instruction_properties(
         if not _valid_sites(sites, width, data["num_qubits"]) or sites in result:
             msg = f"Invalid or duplicate operation placement {sites}."
             raise ValueError(msg)
-        properties = _properties(placement, tick)
-        if properties.duration is None:
-            properties.duration = defaults.duration
-        if properties.error is None:
-            properties.error = defaults.error
-        result[sites] = properties
+        result[sites] = _properties(placement, tick, defaults)
     if op.get("symmetric"):
         for sites, properties in list(result.items()):
             if sites[::-1] not in result:
@@ -189,12 +188,8 @@ def target_from_snapshot(data: Snapshot) -> Target:
                 msg = f"Invalid or duplicate coupling {pair}."
                 raise ValueError(msg)
             seen.add(pair)
-    scale = data["duration_scale_factor"]
-    if scale is None:
-        scale = 1.0
-    unit = data["duration_unit"]
-    tick = _SECONDS[unit] * scale if unit in _SECONDS else None
-    sites = data["sites"]
+    tick = _tick(data)
+    sites = data.get("sites")
     qubit_properties = None
     if sites is not None:
         if [site["index"] for site in sites] != list(range(data["num_qubits"])):
@@ -209,9 +204,7 @@ def target_from_snapshot(data: Snapshot) -> Target:
         operations = {**operations, "rz": Operation(duration=None, error=None)}
     parameters: dict[str, Parameter] = {}
     for name, op in operations.items():
-        instruction = device_instruction(name)
-        if "parameter_names" in op:
-            instruction.params = [parameters.setdefault(key, Parameter(key)) for key in op["parameter_names"]]
+        instruction = target_instruction(name, parameters, op.get("parameter_names"))
         properties = _instruction_properties(data, op, instruction.num_qubits, tick)
         if name == "rz" and data.get("virtual_rz"):
             for value in properties.values():

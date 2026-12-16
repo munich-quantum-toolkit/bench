@@ -47,7 +47,7 @@ def test_qdmi_mapping(device_id: str) -> None:
     )
 
 
-def _operation(name: str, width: int, parameters: int) -> Mock:
+def _operation(name: str, width: int | None, parameters: int) -> Mock:
     op = Mock(spec=Device.Operation)
     op.name.return_value = name
     op.qubits_num.return_value = width
@@ -82,12 +82,13 @@ def _device(device_id: str, *ops: Mock) -> Mock:
     return device
 
 
-@pytest.mark.parametrize(("scale", "tick"), [(0.001, 1e-9), (None, 1e-6)])
-def test_iqm_snapshot(scale: float | None, tick: float) -> None:
+@pytest.mark.parametrize(("unit", "scale", "tick"), [("us", 0.001, 1e-9), ("as", None, 1e-18), ("Ms", None, 1e6)])
+def test_iqm_snapshot(unit: str, scale: float | None, tick: float) -> None:
     """Preserve site labels, time scales, direction and missing calibration through JSON."""
     rotation = _operation("prx", 1, 2)
     cz = _operation("cz", 2, 0)
     device = _device("iqm.garnet", rotation, cz)
+    device.duration_unit.return_value = unit
     device.duration_scale_factor.return_value = scale
     first, second = device.sites()
     device.query_custom_property.side_effect = lambda prop, _: (
@@ -111,11 +112,13 @@ def test_iqm_snapshot(scale: float | None, tick: float) -> None:
     assert model["r"][1,].error is None
     assert set(model["cz"]) == {(1, 0), (0, 1)}
     assert data["operations"]["cz"]["placements"][0]["duration"] is None
-    assert model["cz"][1, 0].duration == pytest.approx(200 * tick)
+    assert model["cz"][1, 0].duration == pytest.approx(200 * tick, abs=0)
     assert model["cz"][1, 0].error == pytest.approx(0.003)
 
     device.id = "custom.qpu"
-    assert set(get_target_for_qdmi(device)["cz"]) == {(1, 0)}
+    custom = get_target_for_qdmi(device)
+    assert set(custom["cz"]) == {(1, 0)}
+    assert set(custom.operation_from_name("r").params).isdisjoint(model.operation_from_name("r").params)
     assert get_target_for_qdmi(device, provider="iqm")["cz"][0, 1].error == pytest.approx(0.003)
     source = snapshot_device(device, provider="iqm")["source"]
     assert source["device_id"] == "custom.qpu"
@@ -125,7 +128,9 @@ def test_iqm_snapshot(scale: float | None, tick: float) -> None:
 def test_ibm_capabilities() -> None:
     """Keep control flow and require the fractional RZZ angle limits."""
     zz = _operation("rzz", 2, 1)
-    device = _device("ibm.default", zz, _operation("if_else", 0, 0))
+    control = _operation("if_else", None, 0)
+    control.parameters_num.side_effect = RuntimeError("Parameter count unavailable")
+    device = _device("ibm.default", zz, control)
     device.is_fully_connected.return_value = True
     zz.sites.return_value = device.sites()
     with pytest.raises(ValueError, match="parameter domain"):
@@ -231,6 +236,19 @@ def test_braket_rigetti(*, standard: bool) -> None:
     assert model["rxpi"][0,].error is None
 
 
+def test_fixed_rx() -> None:
+    """A named rotation fixes the angle without taking a parameter."""
+    rx = _operation("rxpi", 1, 0)
+    rx.is_applicable_everywhere.return_value = True
+    device = _device("custom.qpu", rx)
+    target = get_target_for_qdmi(device)
+    assert target.instruction_supported("rxpi", (0,), parameters=[pi])
+    assert not target.instruction_supported("rxpi", (0,), parameters=[0.1])
+    rx.parameters_num.return_value = 1
+    with pytest.raises(ValueError, match="signature"):
+        get_target_for_qdmi(device)
+
+
 def test_unsupported_qdmi_data() -> None:
     """Do not infer missing placements, guess units or drop unknown operations."""
     cz = _operation("cz", 2, 0)
@@ -256,9 +274,14 @@ def test_unsupported_qdmi_data() -> None:
     cz.fidelity.return_value = 1.01
     with pytest.raises(ValueError, match="fidelity"):
         get_target_for_qdmi(device)
+    cz.fidelity.return_value = None
+    control = _operation("if_else", 0, 0)
     for operations, reason in (
         ([cz, cz], "Duplicate"),
         ([_operation("rz", 1, 0)], "signature"),
+        ([cz, _operation("barrier", 0, 1)], "directive"),
+        ([cz, _operation("if_else", 1, 0)], "directive"),
+        ([cz, control, control], "directive"),
         ([], "no supported operations"),
         ([_operation("move", 2, 0)], "move"),
     ):

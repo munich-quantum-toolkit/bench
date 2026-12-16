@@ -14,6 +14,10 @@ that minor releases may include breaking changes.
 
 ### Added
 
+- ✨ Map benchmarks to an open QDMI device with `get_target_for_qdmi()`
+  ([#1216]) ([**@simon1hofmann**])
+- ✨ Compile offline for IonQ Forte Enterprise and the logical IQM Sirius model
+  ([#1228]) ([**@simon1hofmann**])
 - ✨ Query compact ideal measurement distributions for GHZ, W states,
   Bernstein-Vazirani, Deutsch-Jozsa, exact phase estimation and Grover ([#1220])
   ([**@simon1hofmann**], [**@grageragarces**])
@@ -26,11 +30,12 @@ that minor releases may include breaking changes.
 
 ### Changed
 
-- ✨ Use `get_device()` and `get_gateset()` in place of vendor-specific
-  factories. Import IonQ gates and IBM fractional gate helpers from
-  `mqt.bench.targets.gatesets`. The offline catalog includes IonQ Forte
-  Enterprise and logical IQM Sirius. Use `get_target_for_qdmi()` to map
-  benchmarks to an open QDMI device ([#1216]) ([**@simon1hofmann**])
+- ♻️ Use `get_device()` in place of vendor-specific device factories. The
+  offline catalog preserves existing device names ([#1228])
+  ([**@simon1hofmann**])
+- ♻️ Use `get_gateset()` in place of vendor-specific gate set factories. Import
+  IonQ gates and IBM fractional gate helpers from `mqt.bench.targets.gatesets`
+  ([#1227]) ([**@simon1hofmann**])
 - ⚡ Skip graph construction for QAOA circuits with zero layers ([#1210])
   ([**@simon1hofmann**])
 - ⚡ Speed up circuit generation for repeated quantum walk steps and mirror
@@ -353,6 +358,8 @@ _📚 Refer to the [GitHub Release Notes] for previous changelogs._
 
 <!-- PR links (sorted by PR number in descending order) -->
 
+[#1228]: https://github.com/munich-quantum-toolkit/bench/pull/1228
+[#1227]: https://github.com/munich-quantum-toolkit/bench/pull/1227
 [#1220]: https://github.com/munich-quantum-toolkit/bench/pull/1220
 [#1219]: https://github.com/munich-quantum-toolkit/bench/pull/1219
 [#1218]: https://github.com/munich-quantum-toolkit/bench/pull/1218

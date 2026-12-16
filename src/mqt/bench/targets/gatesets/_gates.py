@@ -33,12 +33,13 @@
 # limitations under the License.
 
 
-# MQT Bench adapted the IonQ gates to use radians and added native gate factories.
+# MQT Bench adapted the IonQ gates to use radians and added native gate definitions.
 
 """Custom gates and fixed rotations for native targets."""
 
 from __future__ import annotations
 
+from functools import cache
 from math import pi
 from typing import TYPE_CHECKING
 
@@ -46,11 +47,12 @@ import numpy as np
 from qiskit import QuantumCircuit
 from qiskit.circuit import Gate, Parameter
 from qiskit.circuit.library import RXGate
+from qiskit.circuit.library.standard_gates import get_standard_gate_name_mapping
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from qiskit.circuit import Instruction, ParameterExpression
 
-    from qiskit.circuit import ParameterExpression
+FIXED_RX = {"rxpi": pi, "rxpidg": -pi, "rxpi2": pi / 2, "rxpi2dg": -pi / 2}
 
 
 class GPIGate(Gate):
@@ -81,14 +83,27 @@ class GPI2Gate(Gate):
         self.definition = qc
 
 
-def custom_gate_factories() -> dict[str, Callable[[], Gate]]:
-    """Build fresh gate factories with a shared phase for GPI and GPI2."""
+@cache
+def _instructions() -> dict[str, Instruction]:
     phase = Parameter("alpha")
     return {
-        "gpi": lambda: GPIGate(phase),
-        "gpi2": lambda: GPI2Gate(phase),
-        "rxpi": lambda: RXGate(pi),
-        "rxpidg": lambda: RXGate(-pi),
-        "rxpi2": lambda: RXGate(pi / 2),
-        "rxpi2dg": lambda: RXGate(-pi / 2),
+        **get_standard_gate_name_mapping(),
+        "gpi": GPIGate(phase),
+        "gpi2": GPI2Gate(phase),
+        **{name: RXGate(angle) for name, angle in FIXED_RX.items()},
     }
+
+
+def target_instruction(
+    name: str, parameters: dict[str, Parameter], parameter_names: list[str] | None = None
+) -> Instruction:
+    """Copy a gate and share named parameters only within this target."""
+    template = _instructions().get(name)
+    if template is None:
+        msg = f"Gate '{name}' not found in available custom gates."
+        raise ValueError(msg)
+    instruction = template.copy()
+    if instruction.params and name not in FIXED_RX:
+        names = parameter_names or [param.name for param in instruction.params]
+        instruction.params = [parameters.setdefault(key, Parameter(key)) for key in names]
+    return instruction
