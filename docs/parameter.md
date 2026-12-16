@@ -250,6 +250,12 @@ level. A physical Sirius device includes a resonator. Use the logical model
 above for gate counts. [Pasqal QDMI] accepts Pulser sequences, which MQT Bench
 cannot generate.
 
+MQT Bench recognizes the `iqm.` and `amazon.braket.` prefixes in standard device
+IDs. If your QDMI manifest uses a custom ID, pass
+`get_target_for_qdmi(device, provider="iqm")` for direct IQM access to preserve
+symmetric CZ gates. For Amazon Braket, pass `provider="braket"` to apply the
+virtual Z convention to IBEX and Forte.
+
 For a local IBM backend, install `ibm-qdmi[mock]`. The [IBM QDMI mock] runs on
 localhost and uses IBM Runtime's fake device data without an IBM account.
 

@@ -30,7 +30,7 @@ def _read_operations(
     raw: str,
     sites: list[Device.Site],
     *,
-    provider: str,
+    vendor: str,
     all_to_all: bool,
     homogeneous: bool,
 ) -> dict[str, Operation]:
@@ -68,7 +68,7 @@ def _read_operations(
             operation["placements"] = placements
         return operation
 
-    domain = _parameter_domain(op, provider, name)
+    domain = _parameter_domain(op, vendor, name)
     if domain == "fixed_rx":
         return {alias: calibrated((angle,)) for alias, angle in _FIXED_RX.items()}
     operation = calibrated()
@@ -77,7 +77,7 @@ def _read_operations(
     return {name: operation}
 
 
-def _parameter_domain(op: Device.Operation, provider: str, name: str) -> Literal["fixed_rx", "bounded_rzz"] | None:
+def _parameter_domain(op: Device.Operation, vendor: str, name: str) -> Literal["fixed_rx", "bounded_rzz"] | None:
     """Apply MQT parameter domains even when a manifest renames a device."""
     from mqt.core.qdmi import CustomProperty  # ruff:ignore[import-outside-top-level]
 
@@ -88,7 +88,7 @@ def _parameter_domain(op: Device.Operation, provider: str, name: str) -> Literal
     else:
         # MQT Core 4.2 and older drivers expose these limits only through CUSTOM2.
         raw = op.query_custom_property(CustomProperty.CUSTOM2, bytes)
-        required = (provider, name) in {("ibm", "rzz"), ("ionq", "rzz"), ("rigetti", "rx")}
+        required = (vendor, name) in {("ibm", "rzz"), ("ionq", "rzz"), ("rigetti", "rx")}
         if not required and (not raw or b"mqt.operation-parameters" not in raw):
             return None
         metadata = json.loads(raw.rstrip(b"\0")) if raw else {}
@@ -105,13 +105,22 @@ def _parameter_domain(op: Device.Operation, provider: str, name: str) -> Literal
         return "fixed_rx"
     if name == "rzz" and bounded_rzz:
         return "bounded_rzz"
-    msg = f"Missing or unsupported {provider} parameter domain for {op.name()!r}."
+    msg = f"Missing or unsupported {vendor} parameter domain for {op.name()!r}."
     raise ValueError(msg)
 
 
-def snapshot_device(device: Device) -> Snapshot:
+def snapshot_device(device: Device, *, provider: Literal["iqm", "braket"] | None = None) -> Snapshot:
     """Read sites, placements and calibrations directly from a gate-model device."""
     from mqt.core.qdmi import CustomProperty  # ruff:ignore[import-outside-top-level]
+
+    if provider is None:
+        if device.id.startswith("iqm."):
+            provider = "iqm"
+        elif device.id.startswith("amazon.braket."):
+            provider = "braket"
+    elif provider not in ("iqm", "braket"):
+        msg = f"Unknown QDMI provider {provider!r}. Expected 'iqm' or 'braket'."
+        raise ValueError(msg)
 
     if device.id.startswith("pasqal."):
         msg = "Pasqal QDMI accepts Pulser sequences. MQT Bench requires a gate-model device."
@@ -124,8 +133,7 @@ def snapshot_device(device: Device) -> Snapshot:
         msg = "Only devices with one regular site per qubit are supported."
         raise ValueError(msg)
 
-    braket = device.id.startswith("amazon.braket.")
-    provider = device.id.split(".")[2] if braket else device.id.partition(".")[0]
+    vendor = device.id.removeprefix("amazon.braket.").partition(".")[0]
     # Only the legacy marker guarantees both connectivity and operation scope.
     all_to_all = getattr(device, "is_fully_connected", lambda: None)()
     homogeneous = False
@@ -152,7 +160,7 @@ def snapshot_device(device: Device) -> Snapshot:
         else ([[a.index(), b.index()] for a, b in edges] if edges is not None else None),
         "operations": {},
     }
-    if device.id.startswith("iqm."):
+    if provider == "iqm":
         data["source"]["calibration_set_id"] = device.query_custom_property(CustomProperty.CUSTOM1, str)
     operations = data["operations"]
     for op in device.operations():
@@ -166,8 +174,8 @@ def snapshot_device(device: Device) -> Snapshot:
         if raw == "barrier":
             data["barrier"] = True
             continue
-        variants = _read_operations(op, raw, sites, provider=provider, all_to_all=all_to_all, homogeneous=homogeneous)
-        if device.id.startswith("iqm.") and raw == "cz":
+        variants = _read_operations(op, raw, sites, vendor=vendor, all_to_all=all_to_all, homogeneous=homogeneous)
+        if provider == "iqm" and raw == "cz":
             # Direct IQM lists each symmetric CZ link once.
             variants["cz"]["symmetric"] = True
         if operations.keys() & variants.keys():
@@ -186,16 +194,21 @@ def snapshot_device(device: Device) -> Snapshot:
         and operations["rzz"].get("source_name") == "zz"
     )
     ibex = {"r", "rxx", "rz"} <= operations.keys()
-    if (forte and (braket or forte_signature)) or (braket and ibex):
+    if (provider == "braket" and (ibex or forte)) or (forte and provider is None and forte_signature):
         # Record the MQT Bench frame convention separately from provider data.
         data["virtual_rz"] = True
     return data
 
 
-def get_target_for_qdmi(device: Device) -> Target:
+def get_target_for_qdmi(device: Device, *, provider: Literal["iqm", "braket"] | None = None) -> Target:
     """Build a fresh Qiskit target from an open QDMI device without submitting jobs.
 
     The device must report one site per qubit and placements for each one-
     and two-qubit operation. The caller owns the session and its credentials.
+
+    Args:
+        device: An open gate-model device.
+        provider: Set this to `"iqm"` or `"braket"` when a custom manifest
+            replaces the standard device ID for IQM or Amazon Braket.
     """
-    return target_from_snapshot(snapshot_device(device))
+    return target_from_snapshot(snapshot_device(device, provider=provider))

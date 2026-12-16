@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import json
 from math import pi
+from typing import TYPE_CHECKING, Literal, cast
 from unittest.mock import Mock
 
 import pytest
@@ -22,7 +23,10 @@ from qiskit import QuantumCircuit
 from mqt.bench import BenchmarkLevel, get_benchmark
 from mqt.bench.targets import get_target_for_qdmi
 from mqt.bench.targets.devices._qdmi import snapshot_device  # ruff:ignore[import-private-name]
-from mqt.bench.targets.devices._snapshot import target_from_snapshot  # ruff:ignore[import-private-name]
+from mqt.bench.targets.devices._snapshot import load_snapshot, target_from_snapshot  # ruff:ignore[import-private-name]
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 
 @pytest.mark.parametrize(
@@ -112,6 +116,13 @@ def test_iqm_snapshot(scale: float | None, tick: float) -> None:
     assert model["cz"][1, 0].duration == pytest.approx(200 * tick)
     assert model["cz"][1, 0].error == pytest.approx(0.003)
 
+    device.id = "custom.qpu"
+    assert set(get_target_for_qdmi(device)["cz"]) == {(1, 0)}
+    assert get_target_for_qdmi(device, provider="iqm")["cz"][0, 1].error == pytest.approx(0.003)
+    source = snapshot_device(device, provider="iqm")["source"]
+    assert source["device_id"] == "custom.qpu"
+    assert source["calibration_set_id"] == "calibration-id"
+
 
 def test_ibm_capabilities() -> None:
     """Keep control flow and require the fractional RZZ angle limits."""
@@ -169,12 +180,16 @@ def test_braket_ionq(device_id: str, *, standard: bool) -> None:
     assert circuit.count_ops()["rzz"] == 1
 
 
-@pytest.mark.parametrize("device_id", ["amazon.braket.aqt.ibex-q1", "amazon.braket.default"])
+@pytest.mark.parametrize("device_id", ["amazon.braket.aqt.ibex-q1", "amazon.braket.default", "custom.qpu"])
 def test_braket_aqt(device_id: str) -> None:
-    """IBEX virtual Z rotations take no time through either Braket entry point."""
+    """IBEX virtual Z rotations take no time even if a manifest renames the device."""
     device = _device(device_id, _operation("prx", 1, 2), _operation("xx", 2, 1), _operation("rz", 1, 1))
     device.query_custom_property.return_value = b"mqt.compiler-target.v1:all-to-all-homogeneous"
-    target = get_target_for_qdmi(device)
+    if device_id == "custom.qpu":
+        assert get_target_for_qdmi(device)["rz"][0,].duration is None
+        target = get_target_for_qdmi(device, provider="braket")
+    else:
+        target = get_target_for_qdmi(device)
     circuit = QuantumCircuit(1)
     circuit.rz(0.7, 0)
     assert circuit.estimate_duration(target, unit="s") == 0
@@ -257,11 +272,21 @@ def test_unsupported_qdmi_data() -> None:
         get_target_for_qdmi(device)
     with pytest.raises(ValueError, match="Pulser"):
         get_target_for_qdmi(_device("pasqal.fresnel"))
+    for name in ("prx_12", "measure_012"):
+        with pytest.raises(ValueError, match=rf"{name}.*third energy level"):
+            get_target_for_qdmi(_device("iqm.garnet", _operation(name, 1, 0)))
+    with pytest.raises(ValueError, match="provider"):
+        get_target_for_qdmi(_device("custom.qpu"), provider=cast('Literal["iqm", "braket"]', "unknown"))
 
 
-def test_invalid_snapshot() -> None:
+def test_invalid_snapshot(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """Reject incompatible schemas and broken links between sites and operations."""
     data = json.loads(json.dumps(snapshot_device(open_device("mqt.sc.default"))))
+    (tmp_path / "snapshots").mkdir()
+    (tmp_path / "snapshots/other.json").write_text(json.dumps(data), encoding="utf-8")
+    monkeypatch.setattr("mqt.bench.targets.devices._snapshot.files", lambda _: tmp_path)
+    with pytest.raises(ValueError, match="Expected a snapshot for 'other'"):
+        load_snapshot("other")
     with pytest.raises(ValueError, match="snapshot version"):
         target_from_snapshot({**data, "schema_version": 2})
     data["sites"][0]["index"] = 1
