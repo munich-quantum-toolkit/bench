@@ -201,7 +201,9 @@ All built-in models work offline. MQT Bench ships versioned JSON snapshots for
 AQT, IonQ, IQM and Rigetti. You can use them without provider packages or
 credentials. For each gate, MQT Bench uses the duration and error for the
 selected qubits. If either value is missing, it uses the corresponding
-device-wide value for that gate, or `None` if the device supplies neither.
+device-wide value for that gate, or `None` if the device supplies neither. MQT
+Bench models virtual Z rotations on Forte and IBEX with zero duration and error
+when both values are missing.
 
 | Device                     | Architecture                  |
 | -------------------------- | ----------------------------- |

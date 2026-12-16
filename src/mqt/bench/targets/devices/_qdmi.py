@@ -177,10 +177,16 @@ def snapshot_device(device: Device) -> Snapshot:
     if not operations:
         msg = "Device has no supported operations."
         raise ValueError(msg)
-    # Braket accepts an ARN override even for named devices.
+    # A manifest can rename a Braket device. Match the complete Forte signature
+    # before adding a virtual Z rotation to a target with an unknown provider.
     forte = {"gpi", "gpi2", "rzz"} <= operations.keys() and "angle_bounds" in operations["rzz"]
+    forte_signature = (
+        all_to_all
+        and operations.keys() == {"gpi", "gpi2", "rzz", "measure"}
+        and operations["rzz"].get("source_name") == "zz"
+    )
     ibex = {"r", "rxx", "rz"} <= operations.keys()
-    if braket and (forte or ibex):
+    if (forte and (braket or forte_signature)) or (braket and ibex):
         # Record the MQT Bench frame convention separately from provider data.
         data["virtual_rz"] = True
     return data

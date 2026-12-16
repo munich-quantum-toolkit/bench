@@ -17,7 +17,7 @@ from itertools import permutations
 from math import isfinite
 from typing import TYPE_CHECKING, Literal, NotRequired, TypedDict
 
-from qiskit.circuit import Barrier, IfElseOp
+from qiskit.circuit import Barrier, IfElseOp, Parameter
 from qiskit.circuit.library.standard_gates import get_standard_gate_name_mapping
 from qiskit.transpiler import InstructionProperties, QubitProperties, Target
 
@@ -132,8 +132,10 @@ def _uniform_sites(data: Snapshot, width: int) -> Iterable[tuple[int, ...]]:
     if not edges:
         msg = "A two-qubit operation needs explicit connections or all-to-all connectivity."
         raise ValueError(msg)
-    # The built-in mean calibrations list one edge per symmetric interaction.
-    return (pair for a, b in edges for pair in ((a, b), (b, a)))
+    # Seeded routing samples CZ placements in target order. IQM lists the
+    # reverse links last, while Cepheus enumerates ordered pairs by site.
+    pairs = [(a, b) for a, b in edges] + [(b, a) for a, b in edges]
+    return sorted(pairs) if data["name"] == "rigetti_cepheus_108" else pairs
 
 
 def _instruction_properties(
@@ -166,7 +168,7 @@ def _instruction_properties(
     return result
 
 
-def target_from_snapshot(data: Snapshot) -> Target:
+def target_from_snapshot(data: Snapshot, *, shared_angles: bool = False) -> Target:
     """Create a fresh Qiskit target with times in seconds."""
     if data["schema_version"] != 1:
         msg = f"Unsupported device snapshot version {data['schema_version']}."
@@ -198,8 +200,12 @@ def target_from_snapshot(data: Snapshot) -> Target:
     operations = data["operations"]
     if data.get("virtual_rz") and "rz" not in operations:
         operations = {**operations, "rz": Operation(duration=None, error=None)}
+    # The bundled models share one rotation angle per target. R also has a phase.
+    theta = Parameter("theta") if shared_angles else None
     for name, op in operations.items():
         instruction = device_instruction(name)
+        if theta is not None and name in {"r", "rz", "rxx", "rzz", "gpi", "gpi2"}:
+            instruction.params = [theta, Parameter("phi")] if name == "r" else [theta]
         properties = _instruction_properties(data, op, instruction.num_qubits, tick)
         if name == "rz" and data.get("virtual_rz"):
             for value in properties.values():
@@ -225,4 +231,4 @@ def _read_snapshot(name: str) -> Snapshot:
 
 def load_snapshot(name: str) -> Target:
     """Load a bundled model without opening a device session."""
-    return target_from_snapshot(_read_snapshot(name))
+    return target_from_snapshot(_read_snapshot(name), shared_angles=True)

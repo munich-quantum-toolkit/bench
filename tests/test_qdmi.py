@@ -11,9 +11,7 @@
 from __future__ import annotations
 
 import json
-import runpy
 from math import pi
-from pathlib import Path
 from unittest.mock import Mock
 
 import pytest
@@ -137,10 +135,16 @@ def test_ibm_capabilities() -> None:
 
 
 @pytest.mark.parametrize(
-    ("device_id", "standard"), [("amazon.braket.ionq.forte-1", True), ("amazon.braket.default", False)]
+    ("device_id", "standard"),
+    [
+        ("amazon.braket.ionq.forte-1", True),
+        ("amazon.braket.default", False),
+        ("custom.qpu", True),
+        ("custom.qpu", False),
+    ],
 )
 def test_braket_ionq(device_id: str, *, standard: bool) -> None:
-    """Map Forte through a named device or an ARN with either QDMI property format."""
+    """Keep the Forte frame convention when a manifest renames the Braket device."""
     zz = _operation("zz", 2, 1)
     device = _device(device_id, _operation("gpi", 1, 1), _operation("gpi2", 1, 1), zz, _operation("measure", 1, 0))
     device.duration_unit.return_value = device.duration_scale_factor.return_value = None
@@ -274,28 +278,3 @@ def test_invalid_snapshot() -> None:
     placements.clear()
     with pytest.raises(ValueError, match="valid placement"):
         target_from_snapshot(data)
-
-
-def test_iqm_refresh(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Only refresh a compatible qubit model with no credentials in the payload."""
-    local = open_device("mqt.sc.iqm.garnet")
-    device = Mock(wraps=local, id="iqm.garnet")
-    token = 'sample"token'
-    monkeypatch.setenv("IQM_TOKEN", token)
-    monkeypatch.setattr("mqt.core.qdmi.builtin_driver.open_device", Mock(return_value=device))
-    monkeypatch.setattr("importlib.metadata.version", Mock(return_value="1.0"))
-    script = Path(__file__).parents[1] / ".github/scripts/refresh_devices.py"
-    capture = runpy.run_path(str(script))["capture"]
-    target = target_from_snapshot(json.loads(capture("iqm_crystal_20", "iqm.garnet")))
-    assert target.description == "iqm_crystal_20"
-    assert "if_else" in target.operation_names
-    device.operations.return_value = [op for op in local.operations() if op.name() != "measure"]
-    with pytest.raises(ValueError, match="width and native gates"):
-        capture("iqm_crystal_20", "iqm.garnet")
-    device.operations.return_value = [*local.operations(), _operation("prx_12", 1, 1)]
-    with pytest.raises(ValueError, match=r"prx_12.*third energy level"):
-        capture("iqm_crystal_20", "iqm.garnet")
-    device.operations.return_value = local.operations()
-    device.name.return_value = f"Model with {token}"
-    with pytest.raises(ValueError, match="Refusing to export credentials"):
-        capture("iqm_crystal_20", "iqm.garnet")

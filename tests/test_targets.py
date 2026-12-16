@@ -429,18 +429,31 @@ def test_cepheus_architecture() -> None:
 
 
 @pytest.mark.parametrize("name", ["ionq_forte_36", "ionq_forte_enterprise_36"])
-def test_forte_single_qubit_gates(name: str) -> None:
-    """Forte supports virtual Z rotations and a shared phase for GPI and GPI2."""
+def test_forte_rotations(name: str) -> None:
+    """Forte has virtual Z rotations and a shared angle for all rotations."""
     target = get_device(name)
     assert target.instruction_supported("rz", (0,), parameters=[0.123])
     assert target["rz"][0,].duration == 0
     assert target["rz"][0,].error == 0
     assert "rz" in get_gateset("ionq_forte")
-    circuit = QuantumCircuit(1)
-    circuit.append(target.operation_from_name("gpi"), [0])
-    circuit.append(target.operation_from_name("gpi2"), [0])
-    bound = circuit.assign_parameters([0.37])
+    circuit = QuantumCircuit(2)
+    for gate in ("gpi", "gpi2", "rz", "rzz"):
+        operation = target.operation_from_name(gate)
+        circuit.append(operation, range(operation.num_qubits))
+    bound = circuit.assign_parameters({"theta": 0.37})
     assert all(inst.operation.params == [0.37] for inst in bound)
+    assert circuit.parameters[0] != get_device(name).operation_from_name("gpi").params[0]
+
+
+def test_ibex_parameters() -> None:
+    """IBEX rotations share theta and accept a separate phase for R."""
+    target = get_device("aqt_ibex_12")
+    circuit = QuantumCircuit(2)
+    circuit.append(target.operation_from_name("r"), [0])
+    circuit.append(target.operation_from_name("rz"), [1])
+    circuit.append(target.operation_from_name("rxx"), [0, 1])
+    bound = circuit.assign_parameters({"theta": 0.37, "phi": 0.1})
+    assert [inst.operation.params for inst in bound] == [[0.37, 0.1], [0.37], [0.37]]
 
 
 @pytest.mark.parametrize("gateset", ["rigetti", "ionq_forte"])
