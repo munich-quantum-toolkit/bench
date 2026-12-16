@@ -31,13 +31,14 @@ from mqt.bench.targets.devices import (
     register_device,
 )
 from mqt.bench.targets.gatesets import (
+    GPI2Gate,
+    GPIGate,
     get_available_gateset_names,
     get_gateset,
     get_target_for_gateset,
     register_gateset,
 )
 from mqt.bench.targets.gatesets._compilation import prepare_target  # ruff:ignore[import-private-name]
-from mqt.bench.targets.gatesets.ionq import GPI2Gate, GPIGate
 
 if TYPE_CHECKING:
     from collections.abc import Callable

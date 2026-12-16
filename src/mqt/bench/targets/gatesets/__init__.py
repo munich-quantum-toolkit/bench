@@ -13,17 +13,19 @@
 from __future__ import annotations
 
 from collections.abc import Callable
-from math import pi
-from typing import TYPE_CHECKING
 
-from qiskit.circuit import BreakLoopOp, ContinueLoopOp, Parameter, get_control_flow_name_mapping
-from qiskit.circuit.library.standard_gates import RXGate, get_standard_gate_name_mapping
+from qiskit.circuit import BreakLoopOp, ContinueLoopOp, get_control_flow_name_mapping
+from qiskit.circuit.library.standard_gates import get_standard_gate_name_mapping
 from qiskit.transpiler import Target
 
-if TYPE_CHECKING:
-    from qiskit.circuit import Gate
+from ._compilation import add_fractional_gates, configure_fractional_angles
+from ._gates import GPI2Gate, GPIGate, custom_gate_factories
 
 __all__ = [
+    "GPI2Gate",
+    "GPIGate",
+    "add_fractional_gates",
+    "configure_fractional_angles",
     "get_available_gateset_names",
     "get_gateset",
     "get_target_for_gateset",
@@ -102,21 +104,6 @@ def get_gateset(gateset_name: str) -> list[str]:
     return list(_GATESETS[gateset_name])
 
 
-def custom_gate_factories() -> dict[str, Callable[[], Gate]]:
-    """Import custom gates only when needed."""
-    from .ionq import GPI2Gate, GPIGate  # ruff:ignore[import-outside-top-level]
-
-    phase = Parameter("alpha")
-    return {
-        "gpi": lambda: GPIGate(phase),
-        "gpi2": lambda: GPI2Gate(phase),
-        "rxpi": lambda: RXGate(pi),
-        "rxpidg": lambda: RXGate(-pi),
-        "rxpi2": lambda: RXGate(pi / 2),
-        "rxpi2dg": lambda: RXGate(-pi / 2),
-    }
-
-
 def get_target_for_gateset(name: str, num_qubits: int) -> Target:
     """Return a native gate-set target without hardware constraints."""
     target = Target(description=name, num_qubits=num_qubits)
@@ -135,8 +122,6 @@ def get_target_for_gateset(name: str, num_qubits: int) -> Target:
         target.add_instruction(instruction, name=gate_name)
 
     if name == "ibm_heron_fractional":
-        from .ibm import add_fractional_gates  # ruff:ignore[import-outside-top-level]
-
         add_fractional_gates(target)
 
     for name, instruction_class in get_control_flow_name_mapping().items():

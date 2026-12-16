@@ -54,7 +54,7 @@ from mqt.bench import (
 )
 from mqt.bench.output import MQTBenchExporterError, OutputFormat, save_circuit, write_circuit
 from mqt.bench.targets import get_device, get_target_for_gateset
-from mqt.bench.targets.gatesets.ionq import GPI2Gate, GPIGate
+from mqt.bench.targets.gatesets import GPI2Gate, GPIGate
 
 if TYPE_CHECKING:
     from pathlib import Path
