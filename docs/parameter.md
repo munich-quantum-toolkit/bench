@@ -141,8 +141,9 @@ recover Qiskit's classical bit order when the layout permutes the measurements.
 
 ## Native Gate-Set Support
 
-Use `get_target_for_gateset(name, num_qubits)` to construct a native gate-set
-target for your circuit width. The available sets and their basis gates are:
+Use `get_gateset(name)` to list the basis gates.
+`get_target_for_gateset(name, num_qubits)` builds a target for your circuit
+width. Each gate applies to all qubits or qubit pairs of the required size.
 
 ```{code-cell} ipython3
 :tags: [hide-input]
@@ -197,14 +198,10 @@ resynthesis.
 
 Use `get_device(name)` to obtain a fresh target for mapped compilation.
 `get_available_device_names()` lists the models available in your installation.
-All built-in models work offline without provider packages or credentials. MQT
-Bench stores the device definitions in one versioned JSON catalog. IBM models
-use Qiskit's `GenericBackendV2` with a fixed seed for synthetic calibration.
-Fractional Heron shares Heron's connectivity and adds RX and RZZ gates. For each
-gate, MQT Bench uses the duration and error for the selected qubits. If either
-value is missing, it uses the corresponding device-wide value for that gate, or
-`None` if the device supplies neither. MQT Bench models virtual Z rotations on
-Forte and IBEX with zero duration and error when both values are missing.
+All built-in models work offline without provider packages or credentials. IBM
+models use Qiskit's `GenericBackendV2` with a fixed seed for synthetic
+calibration. Fractional Heron shares Heron's connectivity and adds RX and RZZ
+gates.
 
 | Device                     | Architecture                  |
 | -------------------------- | ----------------------------- |
@@ -242,20 +239,23 @@ print(circuit.count_ops())
 ```
 
 The adapter reads hardware properties without submitting a job. It requires one
-site per qubit, numbered from zero, and known placements for each one- or
-two-qubit operation. It preserves directed connections and treats direct IQM CZ
-gates as symmetric. It converts timing values to seconds and checks MQT angle
-restrictions even for custom device IDs. The adapter rejects unsupported
-operations, including IQM `prx_12` and `measure_012`, which use a third energy
-level. A physical Sirius device includes a resonator. Use the logical model
-above for gate counts. [Pasqal QDMI] accepts Pulser sequences, which MQT Bench
-cannot generate.
+site per qubit, numbered from zero. For each one- or two-qubit operation, the
+device must list the supported sites or declare that the operation applies
+everywhere. Full connectivity alone does not establish gate support.
 
-MQT Bench recognizes the `iqm.` and `amazon.braket.` prefixes in standard device
-IDs. If your QDMI manifest uses a custom ID, pass
-`get_target_for_qdmi(device, provider="iqm")` for direct IQM access to preserve
-symmetric CZ gates. For Amazon Braket, pass `provider="braket"` to apply the
-virtual Z convention to IBEX and Forte.
+MQT Bench converts durations to seconds and fidelities to errors. For each
+missing duration or error, it uses the device-wide value for that gate. Unknown
+values remain `None`. Virtual Z rotations on Forte and IBEX take zero time and
+have zero error when both values are missing.
+
+MQT Bench checks angle restrictions and preserves directed connections. It
+recognizes the `iqm.` and `amazon.braket.` prefixes in device IDs. For a custom
+ID, pass `provider="iqm"` to treat direct IQM CZ gates as symmetric or
+`provider="braket"` to apply the virtual Z convention to IBEX and Forte.
+
+The adapter rejects IQM `prx_12` and `measure_012` because they use a third
+energy level. For Sirius gate counts, use the logical model above. [Pasqal QDMI]
+accepts Pulser sequences, which MQT Bench cannot generate.
 
 For a local IBM backend, install `ibm-qdmi[mock]`. The [IBM QDMI mock] runs on
 localhost and uses IBM Runtime's fake device data without an IBM account.

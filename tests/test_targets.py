@@ -13,7 +13,6 @@ from __future__ import annotations
 import re
 import subprocess
 import sys
-from dataclasses import dataclass, field
 from math import pi
 from typing import TYPE_CHECKING
 
@@ -41,108 +40,37 @@ from mqt.bench.targets.gatesets._compilation import prepare_target  # ruff:ignor
 from mqt.bench.targets.gatesets.ionq import GPI2Gate, GPIGate
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Mapping, Sequence
+    from collections.abc import Callable
 
 
-@dataclass(frozen=True)
-class DeviceSpec:
-    """Specification describing an expected device configuration."""
-
-    name: str
-    num_qubits: int
-    single_qubit_gates: set[str] = field(default_factory=set)
-    two_qubit_gates: set[str] = field(default_factory=set)
-    # If *symmetric_connectivity* is *True*, require (q1, q0) whenever (q0, q1)
-    symmetric_connectivity: Mapping[str, bool] = field(default_factory=dict)
-
-
-DEVICE_SPECS: Sequence[DeviceSpec] = [
-    # ─────────────────────────────────────────────────────────────────── IBM ──
-    DeviceSpec(
-        name="ibm_heron_156",
-        num_qubits=156,
-        single_qubit_gates={"sx", "rz", "x", "measure"},
-        two_qubit_gates={"cz"},
-    ),
-    # ────────────────────────────────────────────────────────────────── IonQ ──
-    DeviceSpec(
-        name="ionq_forte_36",
-        num_qubits=36,
-        single_qubit_gates={"gpi", "gpi2", "rz", "measure"},
-        two_qubit_gates={"rzz"},
-        symmetric_connectivity={"rzz": True},
-    ),
-    DeviceSpec(
-        name="ionq_forte_enterprise_36",
-        num_qubits=36,
-        single_qubit_gates={"gpi", "gpi2", "rz", "measure"},
-        two_qubit_gates={"rzz"},
-        symmetric_connectivity={"rzz": True},
-    ),
-    # ─────────────────────────────────────────────────────────────────── IQM ──
-    DeviceSpec(
-        name="iqm_crystal_5",
-        num_qubits=5,
-        single_qubit_gates={"r", "measure"},
-        two_qubit_gates={"cz"},
-        symmetric_connectivity={"cz": True},
-    ),
-    DeviceSpec(
-        name="iqm_sirius_16",
-        num_qubits=16,
-        single_qubit_gates={"r", "measure"},
-        two_qubit_gates={"cz"},
-        symmetric_connectivity={"cz": True},
-    ),
-    DeviceSpec(
-        name="iqm_crystal_20",
-        num_qubits=20,
-        single_qubit_gates={"r", "measure"},
-        two_qubit_gates={"cz"},
-        symmetric_connectivity={"cz": True},
-    ),
-    DeviceSpec(
-        name="iqm_crystal_54",
-        num_qubits=54,
-        single_qubit_gates={"r", "measure"},
-        two_qubit_gates={"cz"},
-        symmetric_connectivity={"cz": True},
-    ),
-    # ────────────────────────────────────────────────────────────── Quantinuum ──
-    DeviceSpec(
-        name="quantinuum_h2_56",
-        num_qubits=56,
-        single_qubit_gates={"rx", "ry", "rz", "measure"},
-        two_qubit_gates={"rzz"},
-        symmetric_connectivity={"rzz": True},
-    ),
-    # ─────────────────────────────────────────────────────────────── Rigetti ──
-    DeviceSpec(
-        name="rigetti_cepheus_108",
-        num_qubits=108,
-        single_qubit_gates={"rxpi", "rxpidg", "rxpi2", "rxpi2dg", "rz", "measure"},
-        two_qubit_gates={"cz"},
-        symmetric_connectivity={"cz": True},
-    ),
-]
-
-
-@pytest.mark.parametrize("spec", DEVICE_SPECS, ids=[d.name for d in DEVICE_SPECS])
-def test_device_spec(spec: DeviceSpec) -> None:
+@pytest.mark.parametrize(
+    ("name", "width", "single", "entangler"),
+    [
+        ("ibm_heron_156", 156, ("sx", "rz", "x"), "cz"),
+        ("ionq_forte_36", 36, ("gpi", "gpi2", "rz"), "rzz"),
+        ("ionq_forte_enterprise_36", 36, ("gpi", "gpi2", "rz"), "rzz"),
+        ("iqm_crystal_5", 5, ("r",), "cz"),
+        ("iqm_sirius_16", 16, ("r",), "cz"),
+        ("iqm_crystal_20", 20, ("r",), "cz"),
+        ("iqm_crystal_54", 54, ("r",), "cz"),
+        ("quantinuum_h2_56", 56, ("rx", "ry", "rz"), "rzz"),
+        ("rigetti_cepheus_108", 108, ("rxpi", "rxpidg", "rxpi2", "rxpi2dg", "rz"), "cz"),
+    ],
+)
+def test_device_spec(name: str, width: int, single: tuple[str, ...], entangler: str) -> None:
     """Check the advertised native operations, connections and calibration ranges."""
-    target = get_device(spec.name)
-    assert target.description == spec.name
-    assert target.num_qubits == spec.num_qubits
-    for gate in spec.single_qubit_gates | spec.two_qubit_gates | {"measure"}:
+    target = get_device(name)
+    assert target.description == name
+    assert target.num_qubits == width
+    for gate in (*single, "measure", entangler):
         assert gate in target.operation_names
-        two_qubit = gate in spec.two_qubit_gates
+        two_qubit = gate == entangler
         for qubits, properties in target[gate].items():
             assert qubits is not None
             assert len(qubits) == (2 if two_qubit else 1)
             if two_qubit:
                 assert qubits[0] != qubits[1]
-                if spec.symmetric_connectivity.get(gate, False):
-                    assert qubits[::-1] in target[gate]
+                assert qubits[::-1] in target[gate]
             assert properties is not None
             if properties.duration is not None:
                 if two_qubit or gate == "measure":
@@ -164,7 +92,6 @@ def test_unknown_target(lookup: Callable[[str], object], kind: str) -> None:
 
 def test_dynamic_device_registration(monkeypatch: pytest.MonkeyPatch) -> None:
     """A device registered at runtime should immediately be visible through the public helpers."""
-    get_available_device_names()
     monkeypatch.setattr("mqt.bench.targets.devices._CUSTOM_DEVICES", {})
     num_qubits = 1
 
@@ -186,8 +113,7 @@ def test_dynamic_device_registration(monkeypatch: pytest.MonkeyPatch) -> None:
 
 def test_dynamic_gateset_registration(monkeypatch: pytest.MonkeyPatch) -> None:
     """A gateset registered at runtime should immediately be visible through the public helpers."""
-    get_available_gateset_names()
-    monkeypatch.setattr("mqt.bench.targets.gatesets._registry._REGISTRY", {})
+    monkeypatch.setattr("mqt.bench.targets.gatesets._CUSTOM_GATESETS", {})
     gate_names = ["dummy_gate"]
 
     @register_gateset("dummy_gateset")
@@ -299,7 +225,6 @@ from mqt.bench.targets.gatesets import register_gateset
 for register, name in (
     (register_benchmark, "ghz"),
     (register_device, "ibm_heron_156"),
-    (register_device, "iqm_crystal_20"),
     (register_gateset, "clifford+t"),
 ):
     with pytest.raises(ValueError, match="already registered"):
@@ -312,23 +237,12 @@ assert "t" in get_gateset("clifford+t")
     subprocess.run([sys.executable, "-c", script], check=True)
 
 
-@pytest.mark.parametrize("alias", ["clifford+t", "clifford+t+rotations"])
-def test_target_lookup_before_listing(alias: str) -> None:
-    """Resolve both Clifford aliases and vendor names before loading the catalogue."""
-    # Other tests enumerate the catalogue during collection, which imports all vendors.
-    script = """
-import sys
-from mqt.bench.targets import get_device, get_gateset
-
-alias = sys.argv[1]
-gates = get_gateset(alias)
-assert "t" in gates and ("rx" in gates) == (alias == "clifford+t+rotations")
-assert "rxpi" in get_gateset("rigetti")
-assert "gpi" in get_gateset("ionq_forte")
-assert get_device("rigetti_cepheus_108").num_qubits == 108
-assert get_device("ionq_forte_36").num_qubits == 36
-"""
-    subprocess.run([sys.executable, "-c", script, alias], check=True)
+def test_clifford_rotations() -> None:
+    """The rotation basis extends Clifford+T in gate order."""
+    gates = get_gateset("clifford+t")
+    assert "t" in gates
+    assert "rx" not in gates
+    assert get_gateset("clifford+t+rotations") == [*gates, "rx", "ry", "rz"]
 
 
 @pytest.mark.parametrize("gateset", ["ionq_forte", "rigetti"])

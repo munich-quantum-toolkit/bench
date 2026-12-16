@@ -118,9 +118,13 @@ def _properties(calibration: Calibration, tick: float | None) -> InstructionProp
 
 
 def _valid_sites(sites: tuple[int, ...], width: int, num_qubits: int) -> bool:
-    return (
-        len(sites) == width and all(type(q) is int and 0 <= q < num_qubits for q in sites) and len(set(sites)) == width
-    )
+    """Check a single site or a pair of distinct sites."""
+    if len(sites) != width:
+        return False
+    for q in sites:
+        if type(q) is not int or not 0 <= q < num_qubits:
+            return False
+    return width == 1 or sites[0] != sites[1]
 
 
 def _uniform_sites(data: Snapshot, width: int) -> Iterable[tuple[int, ...]]:
@@ -133,10 +137,7 @@ def _uniform_sites(data: Snapshot, width: int) -> Iterable[tuple[int, ...]]:
     if not edges:
         msg = "A two-qubit operation needs explicit connections or all-to-all connectivity."
         raise ValueError(msg)
-    # Seeded routing samples CZ placements in target order. IQM lists the
-    # reverse links last, while Cepheus enumerates ordered pairs by site.
-    pairs = [(a, b) for a, b in edges] + [(b, a) for a, b in edges]
-    return sorted(pairs) if data["name"] == "rigetti_cepheus_108" else pairs
+    return ((a, b) for a, b in edges)
 
 
 def _instruction_properties(
@@ -229,6 +230,16 @@ def catalog() -> dict[str, dict]:
     path = files("mqt.bench.targets.devices").joinpath("catalog.json")
     data = json.loads(path.read_text(encoding="utf-8"))
     _check_version(data["schema_version"])
+    # Placement order determines seeded routing and synthetic calibrations.
+    # Keep grid order or list reverse links last unless the model uses site order.
+    for model in data["devices"].values():
+        if "grid" in model:
+            model["coupling_map"] = [list(edge) for edge in CouplingMap.from_grid(*model["grid"]).get_edges()]
+        elif "links" in model:
+            links = model["links"]
+            model["coupling_map"] = links + [link[::-1] for link in links]
+        if model.get("sort_couplings"):
+            model["coupling_map"].sort()
     return data["devices"]
 
 
@@ -237,10 +248,9 @@ def _generic_target(model: dict) -> Target:
     from qiskit.providers.fake_provider import GenericBackendV2  # ruff:ignore[import-outside-top-level]
 
     backend = model["generic_backend"]
-    coupling = CouplingMap.from_grid(*backend["grid"]) if "grid" in backend else model["coupling_map"]
     target = GenericBackendV2(
         num_qubits=model["num_qubits"],
-        coupling_map=coupling,
+        coupling_map=model["coupling_map"],
         basis_gates=get_gateset(backend["gateset"]),
         noise_info=True,
         seed=backend["seed"],

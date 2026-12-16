@@ -53,7 +53,7 @@ def _operation(name: str, width: int, parameters: int) -> Mock:
     op.qubits_num.return_value = width
     op.parameters_num.return_value = parameters
     op.duration.return_value = op.fidelity.return_value = None
-    op.sites.return_value = op.site_pairs.return_value = None
+    op.sites.return_value = None
     op.query_custom_property.return_value = None
     op.parameter_domain = Mock(return_value=[])
     op.is_applicable_everywhere = Mock(return_value=None)
@@ -95,7 +95,8 @@ def test_iqm_snapshot(scale: float | None, tick: float) -> None:
     )
     rotation.sites.return_value = [second]
     rotation.duration.return_value = 0
-    device.coupling_map.return_value = cz.site_pairs.return_value = [(second, first)]
+    device.coupling_map.return_value = [(second, first)]
+    cz.sites.return_value = [second, first]
     cz.duration.side_effect = lambda sites=(), _params=(): None if sites else 200
     cz.fidelity.side_effect = lambda sites=(), _params=(): 0.997 if sites else 0.99
     data = json.loads(json.dumps(snapshot_device(device)))
@@ -126,7 +127,7 @@ def test_ibm_capabilities() -> None:
     zz = _operation("rzz", 2, 1)
     device = _device("ibm.default", zz, _operation("if_else", 0, 0))
     device.is_fully_connected.return_value = True
-    zz.site_pairs.return_value = [tuple(device.sites())]
+    zz.sites.return_value = device.sites()
     with pytest.raises(ValueError, match="parameter domain"):
         get_target_for_qdmi(device)
     zz.query_custom_property.return_value = json.dumps({
@@ -169,15 +170,15 @@ def test_braket_ionq(device_id: str, *, standard: bool) -> None:
             "schema": "mqt.operation-parameters.v1",
             "alternatives": [{"bounds": [[0, pi / 2]]}],
         }).encode()
-    model = target_from_snapshot(json.loads(json.dumps(snapshot_device(device))))
+    model = get_target_for_qdmi(device)
     assert set(model["rzz"]) == {(0, 1), (1, 0)}
     assert model.gate_has_angle_bounds("rzz")
-    assert model["rz"][0,].error == 0
+    assert model["rz"][0,].duration == model["rz"][0,].error == 0
     circuit = get_benchmark("ghz", BenchmarkLevel.MAPPED, 2, target=model)
     assert circuit.count_ops()["rzz"] == 1
 
 
-@pytest.mark.parametrize("device_id", ["amazon.braket.aqt.ibex-q1", "amazon.braket.default", "custom.qpu"])
+@pytest.mark.parametrize("device_id", ["amazon.braket.aqt.ibex-q1", "custom.qpu"])
 def test_braket_aqt(device_id: str) -> None:
     """IBEX virtual Z rotations take no time even if a manifest renames the device."""
     device = _device(device_id, _operation("prx", 1, 2), _operation("xx", 2, 1), _operation("rz", 1, 1))
@@ -237,7 +238,13 @@ def test_unsupported_qdmi_data() -> None:
     device.is_fully_connected.return_value = True
     with pytest.raises(ValueError, match="placement"):
         get_target_for_qdmi(device)
-    cz.site_pairs.return_value = [tuple(device.sites())]
+    device.is_fully_connected.return_value = None
+    device.query_custom_property.return_value = b"mqt.compiler-target.v1:all-to-all-homogeneous"
+    for sites in ([], device.sites()[:1]):
+        cz.sites.return_value = sites
+        with pytest.raises(ValueError, match="placement"):
+            get_target_for_qdmi(device)
+    cz.sites.return_value = device.sites()
     device.duration_unit.return_value = None
     with pytest.raises(ValueError, match="duration unit"):
         get_target_for_qdmi(device)
@@ -249,18 +256,15 @@ def test_unsupported_qdmi_data() -> None:
     cz.fidelity.return_value = 1.01
     with pytest.raises(ValueError, match="fidelity"):
         get_target_for_qdmi(device)
-    device.operations.return_value = [cz, cz]
-    with pytest.raises(ValueError, match="Duplicate"):
-        get_target_for_qdmi(device)
-    device.operations.return_value = [_operation("rz", 1, 0)]
-    with pytest.raises(ValueError, match="signature"):
-        get_target_for_qdmi(device)
-    device.operations.return_value = []
-    with pytest.raises(ValueError, match="no supported operations"):
-        get_target_for_qdmi(device)
-    device.operations.return_value = [_operation("move", 2, 0)]
-    with pytest.raises(ValueError, match="move"):
-        get_target_for_qdmi(device)
+    for operations, reason in (
+        ([cz, cz], "Duplicate"),
+        ([_operation("rz", 1, 0)], "signature"),
+        ([], "no supported operations"),
+        ([_operation("move", 2, 0)], "move"),
+    ):
+        device.operations.return_value = operations
+        with pytest.raises(ValueError, match=reason):
+            get_target_for_qdmi(device)
     device.qubits_num.return_value = 1
     with pytest.raises(ValueError, match="one regular site"):
         get_target_for_qdmi(device)

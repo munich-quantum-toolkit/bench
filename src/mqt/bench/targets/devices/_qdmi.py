@@ -42,30 +42,36 @@ def _read_operations(
         msg = f"Unsupported QDMI operation or signature {raw!r}."
         raise ValueError(msg)
 
-    singles = op.sites() if width == 1 else None
-    locations = [(site,) for site in singles] if singles is not None else (op.site_pairs() if width == 2 else None)
-    if locations:
-        global_scope = singles == sites
+    # site_pairs() maps both an absent list and a malformed list to None.
+    reported = op.sites()
+    if reported:
+        if len(reported) % width:
+            msg = f"Incomplete placement for {raw!r}."
+            raise ValueError(msg)
+        locations = [tuple(reported[i : i + width]) for i in range(0, len(reported), width)]
+        global_scope = width == 1 and reported == sites
     else:
         everywhere = getattr(op, "is_applicable_everywhere", lambda: None)()
-        if everywhere is False or (everywhere is None and not homogeneous):
+        if everywhere is None:
+            everywhere = homogeneous and reported is None
+        if not everywhere:
             msg = f"Missing placement information for {raw!r}."
             raise ValueError(msg)
+        locations = None
         global_scope = width == 1 or all_to_all
 
     def calibrated(params: tuple[float, ...] = ()) -> Operation:
         duration, fidelity = op.duration((), params), op.fidelity((), params)
         operation: Operation = {"source_name": raw, "duration": duration, "fidelity": fidelity}
-        placements: list[Placement] = [
-            {
-                "sites": [s.index() for s in args],
-                "duration": op.duration(args, params),
-                "fidelity": op.fidelity(args, params),
-            }
+        # An operation can apply everywhere and still have site-specific calibration.
+        values = [
+            (args, op.duration(args, params), op.fidelity(args, params))
             for args in locations or permutations(sites, width)
         ]
-        if not global_scope or any(p["duration"] != duration or p["fidelity"] != fidelity for p in placements):
-            operation["placements"] = placements
+        if not global_scope or any(d != duration or f != fidelity for _, d, f in values):
+            operation["placements"] = [
+                Placement(sites=[s.index() for s in args], duration=d, fidelity=f) for args, d, f in values
+            ]
         return operation
 
     domain = _parameter_domain(op, vendor, name)
