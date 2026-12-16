@@ -121,15 +121,14 @@ def capture(name: str, device_id: str) -> str:
         if secret and json.dumps(secret)[1:-1] in payload:
             msg = "Refusing to export credentials."
             raise ValueError(msg)
-    fresh = json.loads(payload)
-    model = load_snapshot(name, provider=fresh)
+    model = load_snapshot(name, provider=data)
     previous = provider_snapshot(name)
     if previous is None:
         _validate_refresh(model, get_device(name))
     else:
         # Compare provider measurements before adding catalog estimates or virtual rotations.
         _validate_refresh(
-            target_from_snapshot({**fresh, "virtual_rz": False}),
+            target_from_snapshot({**data, "virtual_rz": False}),
             target_from_snapshot({**previous, "virtual_rz": False}),
         )
     get_benchmark("ghz", BenchmarkLevel.MAPPED, 3, target=model)

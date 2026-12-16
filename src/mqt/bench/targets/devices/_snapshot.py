@@ -114,19 +114,32 @@ def _seconds(value: float | None, tick: float | None) -> float | None:
     return value * tick
 
 
-def _properties(calibration: Calibration, tick: float | None) -> InstructionProperties:
+def _properties(
+    calibration: Calibration, tick: float | None, defaults: InstructionProperties | None = None
+) -> InstructionProperties:
+    """Convert each source to seconds before filling gaps from the next source."""
+    duration = _seconds(calibration["duration"], tick)
     fidelity = calibration.get("fidelity")
     error = calibration.get("error") if fidelity is None else 1 - fidelity
     if error is not None and not 0 <= error <= 1:
         msg = "Operation error and fidelity must be in [0, 1]."
         raise ValueError(msg)
-    return InstructionProperties(duration=_seconds(calibration["duration"], tick), error=error)
+    if defaults is not None:
+        if duration is None:
+            duration = defaults.duration
+        if error is None:
+            error = defaults.error
+    return InstructionProperties(duration=duration, error=error)
 
 
 def _valid_sites(sites: tuple[int, ...], width: int, num_qubits: int) -> bool:
-    return (
-        len(sites) == width and all(type(q) is int and 0 <= q < num_qubits for q in sites) and len(set(sites)) == width
-    )
+    """Check a single site or a pair of distinct sites."""
+    if len(sites) != width:
+        return False
+    for q in sites:
+        if type(q) is not int or not 0 <= q < num_qubits:
+            return False
+    return width == 1 or sites[0] != sites[1]
 
 
 def _uniform_sites(data: Snapshot, width: int) -> Iterable[tuple[int, ...]]:
@@ -139,16 +152,13 @@ def _uniform_sites(data: Snapshot, width: int) -> Iterable[tuple[int, ...]]:
     if not edges:
         msg = "A two-qubit operation needs explicit connections or all-to-all connectivity."
         raise ValueError(msg)
-    # Seeded routing samples CZ placements in target order. IQM lists the
-    # reverse links last, while Cepheus enumerates ordered pairs by site.
-    pairs = [(a, b) for a, b in edges] + [(b, a) for a, b in edges]
-    return sorted(pairs) if data["name"] == "rigetti_cepheus_108" else pairs
+    return ((a, b) for a, b in edges)
 
 
 def _instruction_properties(
-    data: Snapshot, op: Operation, width: int, tick: float | None
+    data: Snapshot, op: Operation, width: int, tick: float | None, estimate: InstructionProperties | None
 ) -> dict[tuple[int, ...], InstructionProperties]:
-    defaults = _properties(op, tick)
+    defaults = _properties(op, tick, estimate)
     if "placements" not in op:
         duration, error = defaults.duration, defaults.error
         return {sites: InstructionProperties(duration=duration, error=error) for sites in _uniform_sites(data, width)}
@@ -159,12 +169,7 @@ def _instruction_properties(
         if not _valid_sites(sites, width, data["num_qubits"]) or sites in result:
             msg = f"Invalid or duplicate operation placement {sites}."
             raise ValueError(msg)
-        properties = _properties(placement, tick)
-        if properties.duration is None:
-            properties.duration = defaults.duration
-        if properties.error is None:
-            properties.error = defaults.error
-        result[sites] = properties
+        result[sites] = _properties(placement, tick, defaults)
     if op.get("symmetric"):
         for sites, properties in list(result.items()):
             if sites[::-1] not in result:
@@ -210,22 +215,20 @@ def target_from_snapshot(data: Snapshot, *, model: Snapshot | None = None) -> Ta
     parameters: dict[str, Parameter] = {}
     for name, op in operations.items():
         instruction = device_instruction(name)
-        definition = model["operations"].get(name, op) if model is not None else op
+        definition = op
+        estimate = None
+        order = None
+        if model is not None and name in model["operations"]:
+            definition = model["operations"][name]
+            estimate = _properties(definition, _tick(model))
+            # Preserve seeded routing when a provider reorders links or reverses CZ pairs.
+            if "placements" in op or data["coupling_map"] != model["coupling_map"]:
+                order = _uniform_sites(model, instruction.num_qubits)
         if "parameter_names" in definition:
             instruction.params = [parameters.setdefault(key, Parameter(key)) for key in definition["parameter_names"]]
-        properties = _instruction_properties(data, op, instruction.num_qubits, tick)
-        if model is not None and name in model["operations"]:
-            # Preserve the catalog order for seeded routing. A provider can
-            # reorder links or list a symmetric CZ in the opposite direction.
-            order = _uniform_sites(model, instruction.num_qubits)
+        properties = _instruction_properties(data, op, instruction.num_qubits, tick, estimate)
+        if order is not None:
             properties = {sites: properties[sites] for sites in order if sites in properties} | properties
-            # The catalog and the provider can use different timing units.
-            estimate = _properties(definition, _tick(model))
-            for value in properties.values():
-                if value.duration is None:
-                    value.duration = estimate.duration
-                if value.error is None:
-                    value.error = estimate.error
         if name == "rz" and data.get("virtual_rz"):
             for value in properties.values():
                 if value.duration is None and value.error is None:
@@ -244,6 +247,16 @@ def catalog() -> dict[str, dict]:
     path = files("mqt.bench.targets.devices").joinpath("catalog.json")
     data = json.loads(path.read_text(encoding="utf-8"))
     _check_version(data["schema_version"])
+    # Placement order determines seeded routing and synthetic calibrations.
+    # Keep grid order or list reverse links last unless the model uses site order.
+    for model in data["devices"].values():
+        if "grid" in model:
+            model["coupling_map"] = [list(edge) for edge in CouplingMap.from_grid(*model["grid"]).get_edges()]
+        elif "links" in model:
+            links = model["links"]
+            model["coupling_map"] = links + [link[::-1] for link in links]
+        if model.get("sort_couplings"):
+            model["coupling_map"].sort()
     return data["devices"]
 
 
@@ -252,10 +265,9 @@ def _generic_target(model: dict) -> Target:
     from qiskit.providers.fake_provider import GenericBackendV2  # ruff:ignore[import-outside-top-level]
 
     backend = model["generic_backend"]
-    coupling = CouplingMap.from_grid(*backend["grid"]) if "grid" in backend else model["coupling_map"]
     target = GenericBackendV2(
         num_qubits=model["num_qubits"],
-        coupling_map=coupling,
+        coupling_map=model["coupling_map"],
         basis_gates=get_gateset(backend["gateset"]),
         noise_info=True,
         seed=backend["seed"],

@@ -6,7 +6,7 @@
 #
 # Licensed under the MIT License
 
-"""Handles the available native gatesets for IBM."""
+"""IBM fractional gates and angle limits."""
 
 from __future__ import annotations
 
@@ -19,25 +19,10 @@ from qiskit.circuit import Parameter
 from qiskit.circuit.library import RXGate, RZZGate
 from qiskit.transpiler.passes import WrapAngles
 
-from ._registry import register_gateset
-
 if TYPE_CHECKING:
     from qiskit.dagcircuit import DAGCircuit
     from qiskit.passmanager import Task
     from qiskit.transpiler import PassManager, Target
-
-
-@register_gateset("ibm_heron")
-@register_gateset("ibm_nighthawk")
-def get_ibm_heron_gateset() -> list[str]:
-    """Return the shared CZ basis of IBM Heron and Nighthawk."""
-    return ["id", "x", "sx", "rz", "cz"]
-
-
-@register_gateset("ibm_heron_fractional")
-def get_ibm_heron_fractional_gateset() -> list[str]:
-    """Heron with arbitrary RX and RZZ angles in [0, pi/2]."""
-    return [*get_ibm_heron_gateset(), "rx", "rzz"]
 
 
 def add_fractional_gates(target: Target) -> None:

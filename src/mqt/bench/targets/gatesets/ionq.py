@@ -33,7 +33,7 @@
 # limitations under the License.
 
 
-"""Handles the available native gatesets for IonQ."""
+"""IonQ GPI and GPI2 gates in radians."""
 
 from __future__ import annotations
 
@@ -43,16 +43,8 @@ import numpy as np
 from qiskit import QuantumCircuit
 from qiskit.circuit import Gate
 
-from ._registry import register_gateset
-
 if TYPE_CHECKING:
     from qiskit.circuit import ParameterExpression
-
-
-@register_gateset("ionq_forte")
-def get_ionq_forte_gateset() -> list[str]:
-    """Returns the basis gates of the IonQ Forte gateset."""
-    return ["rz", "gpi", "gpi2", "rzz", "measure"]
 
 
 class GPIGate(Gate):
