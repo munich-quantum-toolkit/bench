@@ -32,13 +32,14 @@ from mqt.bench.targets.devices import (
     register_device,
 )
 from mqt.bench.targets.gatesets import (
+    GPI2Gate,
+    GPIGate,
     get_available_gateset_names,
     get_gateset,
     get_target_for_gateset,
     register_gateset,
 )
 from mqt.bench.targets.gatesets._compilation import prepare_target  # ruff:ignore[import-private-name]
-from mqt.bench.targets.gatesets.ionq import GPI2Gate, GPIGate
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping, Sequence
@@ -142,7 +143,7 @@ def test_device_spec(spec: DeviceSpec) -> None:
 @pytest.mark.parametrize(("lookup", "kind"), [(get_device, "device"), (get_gateset, "gateset")])
 def test_unknown_target(lookup: Callable[[str], object], kind: str) -> None:
     """Reject unknown target families and unknown names within known families."""
-    with pytest.raises(ValueError, match=f"'unknown_name' is not a supported {kind}. Known modules:"):
+    with pytest.raises(ValueError, match=f"'unknown_name' is not a supported {kind}. Known"):
         lookup("unknown_name")
     with pytest.raises(KeyError, match="ibm_unknown"):
         lookup("ibm_unknown")
@@ -172,8 +173,7 @@ def test_dynamic_device_registration(monkeypatch: pytest.MonkeyPatch) -> None:
 
 def test_dynamic_gateset_registration(monkeypatch: pytest.MonkeyPatch) -> None:
     """A gateset registered at runtime should immediately be visible through the public helpers."""
-    get_available_gateset_names()
-    monkeypatch.setattr("mqt.bench.targets.gatesets._registry._REGISTRY", {})
+    monkeypatch.setattr("mqt.bench.targets.gatesets._CUSTOM_GATESETS", {})
     gate_names = ["dummy_gate"]
 
     @register_gateset("dummy_gateset")
@@ -263,12 +263,15 @@ def test_gateset_targets_are_independent() -> None:
     """Each requested width gets independent gate parameters and target metadata."""
     first = get_target_for_gateset("ionq_forte", 3)
     first.description = "Custom target"
+    phase = first.operation_from_name("gpi").params[0]
+    assert phase == first.operation_from_name("gpi2").params[0]
     first.operation_from_name("gpi").params[0] = 0.5
     second = get_target_for_gateset("ionq_forte", 5)
     assert first.num_qubits == 3
     assert second.num_qubits == 5
     assert second.description == "ionq_forte"
     assert isinstance(second.operation_from_name("gpi").params[0], Parameter)
+    assert phase != second.operation_from_name("gpi").params[0]
     assert second.instruction_supported("rzz", (3, 4))
     assert not second.instruction_supported("rzz", (4, 5))
 
@@ -559,14 +562,24 @@ def test_ibm_device_loop_jumps(device: str) -> None:
     assert counts["break_loop"] == counts["continue_loop"] == 1
 
 
-def test_fractional_heron_device() -> None:
-    """Fractional gates share the Heron sites and couplings."""
-    target = get_device("ibm_heron_156_fractional")
-    assert target.num_qubits == 156
+@pytest.mark.parametrize("mapped", [False, True])
+def test_fractional_heron(*, mapped: bool) -> None:
+    """Heron RX and RZZ share a bindable angle and use the sites of SX and CZ."""
+    target = get_device("ibm_heron_156_fractional") if mapped else get_target_for_gateset("ibm_heron_fractional", 2)
+    assert target.num_qubits == (156 if mapped else 2)
+    circuit = QuantumCircuit(2)
+    circuit.append(target.operation_from_name("rx"), [0])
+    circuit.append(target.operation_from_name("rzz"), [0, 1])
+    assert circuit.assign_parameters({"theta": 0.37}).num_parameters == 0
     assert target.qargs_for_operation_name("rx") == target.qargs_for_operation_name("sx")
     assert target.qargs_for_operation_name("rzz") == target.qargs_for_operation_name("cz")
     assert target.instruction_supported("rzz", (0, 1), parameters=[np.pi / 2])
     assert not target.instruction_supported("rzz", (0, 1), parameters=[-0.37])
+    if mapped:
+        duration = target["sx"][0,].duration
+        assert target["rx"][0,].duration == duration
+        target["rx"][0,].duration = 0.125
+        assert target["sx"][0,].duration == duration
 
 
 @pytest.mark.parametrize("level", [BenchmarkLevel.NATIVEGATES, BenchmarkLevel.MAPPED])

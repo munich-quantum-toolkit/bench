@@ -16,8 +16,7 @@ from qiskit.circuit import BreakLoopOp, ContinueLoopOp
 from qiskit.providers.fake_provider import GenericBackendV2
 from qiskit.transpiler import CouplingMap
 
-from ..gatesets import get_gateset
-from ..gatesets.ibm import add_fractional_gates
+from ..gatesets import add_fractional_gates, get_gateset
 from ._registry import register_device
 
 if TYPE_CHECKING:
