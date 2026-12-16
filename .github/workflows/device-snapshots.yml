@@ -1,0 +1,131 @@
+name: Refresh device snapshots
+on:
+  workflow_dispatch:
+    inputs:
+      provider:
+        description: Provider approved for redistribution
+        type: choice
+        required: true
+        options: [iqm, braket]
+      allow_calibration_loss:
+        description: Allow missing calibration data to replace existing values
+        type: boolean
+        default: false
+
+permissions: {}
+
+concurrency:
+  group: device-snapshots-${{ inputs.provider }}
+  cancel-in-progress: false
+
+jobs:
+  capture:
+    if: github.ref == 'refs/heads/main' && (inputs.provider == 'iqm' || inputs.provider == 'braket')
+    runs-on: ubuntu-latest
+    environment: device-snapshots
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Check provider approval
+        env:
+          APPROVED: ${{ inputs.provider == 'iqm' && vars.IQM_REDISTRIBUTION == 'approved' || inputs.provider == 'braket' && vars.BRAKET_REDISTRIBUTION == 'approved' }}
+        run: test "$APPROVED" = true
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: false
+          python-version: "3.14"
+      - run: uv sync --locked --no-dev --group snapshots
+      - name: Assume the read-only Braket role
+        id: aws
+        if: inputs.provider == 'braket'
+        uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
+        with:
+          role-to-assume: ${{ vars.BRAKET_ROLE_ARN }}
+          aws-region: us-east-1
+          role-duration-seconds: 900
+          output-credentials: true
+          output-env-credentials: false
+      - name: Read approved devices
+        env:
+          PROVIDER: ${{ inputs.provider }}
+          ALLOW_CALIBRATION_LOSS: ${{ inputs.allow_calibration_loss }}
+          IQM_TOKEN: ${{ inputs.provider == 'iqm' && secrets.IQM_TOKEN || '' }}
+          AWS_ACCESS_KEY_ID: ${{ steps.aws.outputs.aws-access-key-id }}
+          AWS_SECRET_ACCESS_KEY: ${{ steps.aws.outputs.aws-secret-access-key }}
+          AWS_SESSION_TOKEN: ${{ steps.aws.outputs.aws-session-token }}
+        run: |
+          if [[ "$PROVIDER" == iqm ]]; then
+            test -n "$IQM_TOKEN"
+          else
+            test -n "$AWS_SESSION_TOKEN"
+          fi
+          options=()
+          if [[ "$ALLOW_CALIBRATION_LOSS" == true ]]; then
+            options+=(--allow-calibration-loss)
+          fi
+          .venv/bin/python .github/scripts/refresh_devices.py "$PROVIDER" staging "${options[@]}" >/dev/null 2>&1
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: snapshots
+          path: staging/*.json
+          if-no-files-found: error
+          retention-days: 1
+
+  propose:
+    needs: capture
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: snapshots
+          path: src/mqt/bench/targets/devices/snapshots
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: false
+          python-version: "3.14"
+      - name: Format and check offline models
+        run: |
+          uv sync --locked
+          files=(src/mqt/bench/targets/devices/snapshots/*.json)
+          .venv/bin/prek run prettier --files "${files[@]}" || .venv/bin/prek run prettier --files "${files[@]}"
+          .venv/bin/python -m pytest tests/test_targets.py
+      - name: Prepare review checklist
+        env:
+          ALLOW_CALIBRATION_LOSS: ${{ inputs.allow_calibration_loss }}
+        run: |
+          {
+            echo '🤖 *AI text below* 🤖'
+            echo
+            echo '## Description'
+            echo
+            echo 'Refresh the offline MQT Bench device models for the upcoming release. Check the source, calibration values and connectivity before merging.'
+            echo
+            if [[ "$ALLOW_CALIBRATION_LOSS" == true ]]; then
+              echo 'This run allowed missing calibration values. Review the capture summary and any lost timing or error data.'
+              echo
+            fi
+            echo 'The release tool queried QDMI. AI assisted with the tool and this PR template.'
+            echo
+            sed -n '/^## Checklist/,$p' .github/pull_request_template.md
+          } > "$RUNNER_TEMP/description.md"
+      - uses: peter-evans/create-pull-request@3ffccacd46053766916f087ce41d627c0b8cf2d1 # v8.1.3
+        with:
+          add-paths: src/mqt/bench/targets/devices/snapshots/*.json
+          sign-commits: true
+          branch: codex/device-snapshots-${{ inputs.provider }}
+          title: "Refresh ${{ inputs.provider }} device snapshots"
+          commit-message: "Refresh ${{ inputs.provider }} device snapshots"
+          body-path: ${{ runner.temp }}/description.md
+          draft: true

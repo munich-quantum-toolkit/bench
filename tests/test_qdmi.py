@@ -11,7 +11,9 @@
 from __future__ import annotations
 
 import json
+import runpy
 from math import pi
+from pathlib import Path
 from unittest.mock import Mock
 
 import pytest
@@ -278,3 +280,55 @@ def test_invalid_snapshot() -> None:
     placements.clear()
     with pytest.raises(ValueError, match="valid placement"):
         target_from_snapshot(data)
+
+
+def test_iqm_refresh(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    """Keep calibration loss opt-in and reject incompatible hardware even with approval."""
+    local = open_device("mqt.sc.iqm.garnet")
+    device = Mock(wraps=local, id="iqm.garnet")
+    token = 'sample"token'
+    summary = tmp_path / "summary.md"
+    monkeypatch.setenv("IQM_TOKEN", token)
+    monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(summary))
+    monkeypatch.setattr("mqt.core.qdmi.builtin_driver.open_device", Mock(return_value=device))
+    monkeypatch.setattr("importlib.metadata.version", Mock(return_value="1.0"))
+    expected = get_target_for_qdmi(local)
+    expected["cz"][0, 1].duration = 1e-7
+    expected["cz"][0, 1].error = 0.01
+    monkeypatch.setattr("mqt.bench.targets.get_device", lambda _: expected)
+    script = Path(__file__).parents[1] / ".github/scripts/refresh_devices.py"
+    refresh = runpy.run_path(str(script))
+    capture = refresh["capture"]
+
+    cz = Mock(wraps=next(op for op in local.operations() if op.name() == "cz"))
+    cz.duration.return_value = cz.fidelity.return_value = None
+    device.operations.return_value = [cz, *(op for op in local.operations() if op.name() != "cz")]
+    output = tmp_path / "staging"
+    monkeypatch.setattr("sys.argv", [str(script), "iqm", str(output)])
+    with pytest.raises(SystemExit, match="2"):
+        refresh["main"]()
+    assert not output.exists()
+    report = summary.read_text(encoding="utf-8")
+    for name in ("iqm_crystal_20", "iqm_crystal_54"):
+        assert f"{name} would lose calibration data for cz duration, cz error" in report
+    payload = capture("iqm_crystal_20", "iqm.garnet", allow_calibration_loss=True)
+    target = target_from_snapshot(json.loads(payload))
+    assert target.description == "iqm_crystal_20"
+    assert "if_else" in target.operation_names
+    assert target["cz"][0, 1].duration is None
+    assert target["cz"][0, 1].error is None
+
+    first, second, third = local.sites()[:3]
+    cz.site_pairs.return_value = [(first, second), (second, third)]
+    with pytest.raises(ValueError, match="Missing cz placements"):
+        capture("iqm_crystal_20", "iqm.garnet", allow_calibration_loss=True)
+    device.operations.return_value = [op for op in local.operations() if op.name() != "measure"]
+    with pytest.raises(ValueError, match="width and native gates"):
+        capture("iqm_crystal_20", "iqm.garnet")
+    device.operations.return_value = [*local.operations(), _operation("prx_12", 1, 1)]
+    with pytest.raises(ValueError, match=r"prx_12.*third energy level"):
+        capture("iqm_crystal_20", "iqm.garnet")
+    device.operations.return_value = local.operations()
+    device.name.return_value = f"Model with {token}"
+    with pytest.raises(ValueError, match="Refusing to export credentials"):
+        capture("iqm_crystal_20", "iqm.garnet")
