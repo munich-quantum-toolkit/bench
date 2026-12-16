@@ -25,7 +25,11 @@ from mqt.bench.targets import get_device
 
 # The release tool shares the internal catalog format with the package.
 from mqt.bench.targets.devices._qdmi import snapshot_device  # ruff:ignore[import-private-name]
-from mqt.bench.targets.devices._snapshot import target_from_snapshot  # ruff:ignore[import-private-name]
+from mqt.bench.targets.devices._snapshot import (  # ruff:ignore[import-private-name]
+    load_snapshot,
+    provider_snapshot,
+    target_from_snapshot,
+)
 
 if TYPE_CHECKING:
     from qiskit.transpiler import Target
@@ -44,14 +48,33 @@ _DEVICES = {
 
 
 class CalibrationLossError(ValueError):
-    """A refresh would discard a known calibration without approval."""
+    """A refresh would discard a known calibration."""
 
 
-def _validate_refresh(model: Target, expected: Target, *, allow_calibration_loss: bool) -> None:
+def _report(message: str) -> None:
+    """Report only catalog names and known changes, never provider output."""
+    if summary := os.getenv("GITHUB_STEP_SUMMARY"):
+        with Path(summary).open("a", encoding="utf-8") as file:
+            print(f"- {message}", file=file)
+    else:
+        print(message)
+
+
+def _validate_refresh(model: Target, expected: Target) -> None:
     """Keep every registered placement, including the links that connect the full device."""
     if model.num_qubits != expected.num_qubits or not set(expected.operation_names) <= set(model.operation_names):
         msg = f"Review the width and native gates for {expected.description} before updating its snapshot."
         raise ValueError(msg)
+
+    if "rzz" in expected.operation_names:
+        # The adapter accepts only one bounded RZZ domain.
+        bounded = model.gate_has_angle_bounds("rzz")
+        if bounded != expected.gate_has_angle_bounds("rzz"):
+            if not bounded:
+                msg = f"{expected.description} lost its RZZ angle limits."
+                _report(msg)
+                raise ValueError(msg)
+            _report(f"{expected.description} now restricts RZZ to [0, π/2]. Folding angles can change gate counts.")
 
     lost = set()
     for gate in expected.operation_names:
@@ -77,15 +100,11 @@ def _validate_refresh(model: Target, expected: Target, *, allow_calibration_loss
             lost.add("T2")
     if lost:
         msg = f"{model.description} would lose calibration data for {', '.join(sorted(lost))}."
-        if summary := os.getenv("GITHUB_STEP_SUMMARY"):
-            # Only the existing catalog supplies the names in this report.
-            with Path(summary).open("a", encoding="utf-8") as file:
-                print(msg, file=file)
-        if not allow_calibration_loss:
-            raise CalibrationLossError(msg)
+        _report(msg)
+        raise CalibrationLossError(msg)
 
 
-def capture(name: str, device_id: str, *, allow_calibration_loss: bool = False) -> str:
+def capture(name: str, device_id: str) -> str:
     """Check that the refreshed model still supports the registered target."""
     iqm = device_id.startswith("iqm.")
     device = open_device(device_id, token=os.environ["IQM_TOKEN"]) if iqm else open_device(device_id)
@@ -96,17 +115,23 @@ def capture(name: str, device_id: str, *, allow_calibration_loss: bool = False) 
         mqt_core=version("mqt-core"),
         provider_version=version("iqm-qdmi" if iqm else "amazon-braket-qdmi"),
     )
-    if iqm:
-        # MQT Bench allows classical control of IQM pulses.
-        data["if_else"] = True
     payload = json.dumps(data, indent=2, allow_nan=False) + "\n"
     for key in ("IQM_TOKEN", "AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN"):
         secret = os.environ.get(key)
         if secret and json.dumps(secret)[1:-1] in payload:
             msg = "Refusing to export credentials."
             raise ValueError(msg)
-    model = target_from_snapshot(json.loads(payload))
-    _validate_refresh(model, get_device(name), allow_calibration_loss=allow_calibration_loss)
+    fresh = json.loads(payload)
+    model = load_snapshot(name, provider=fresh)
+    previous = provider_snapshot(name)
+    if previous is None:
+        _validate_refresh(model, get_device(name))
+    else:
+        # Compare provider measurements before adding catalog estimates or virtual rotations.
+        _validate_refresh(
+            target_from_snapshot({**fresh, "virtual_rz": False}),
+            target_from_snapshot({**previous, "virtual_rz": False}),
+        )
     get_benchmark("ghz", BenchmarkLevel.MAPPED, 3, target=model)
     return payload
 
@@ -116,22 +141,20 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("provider", choices=_DEVICES)
     parser.add_argument("output", type=Path)
-    parser.add_argument(
-        "--allow-calibration-loss", action="store_true", help="Allow known calibrations to become null."
-    )
     args = parser.parse_args()
     batch = {}
     losses = []
     for name, device_id in _DEVICES[args.provider].items():
         try:
-            batch[name] = capture(name, device_id, allow_calibration_loss=args.allow_calibration_loss)
+            batch[name] = capture(name, device_id)
         except CalibrationLossError as exc:
             losses.append(str(exc))
     if losses:
         parser.error("\n".join(losses))
     args.output.mkdir(parents=True, exist_ok=False)
     for name, payload in batch.items():
-        (args.output / f"{name}.json").write_text(payload, encoding="utf-8")
+        (args.output / f"{name}.qdmi.json").write_text(payload, encoding="utf-8")
+    _report("Provider reports keep missing values as null. MQT Bench uses catalog estimates for missing gate data.")
 
 
 if __name__ == "__main__":

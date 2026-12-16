@@ -200,11 +200,18 @@ Use `get_device(name)` to obtain a fresh target for mapped compilation.
 All built-in models work offline without provider packages or credentials. MQT
 Bench stores the device definitions in one versioned JSON catalog. IBM models
 use Qiskit's `GenericBackendV2` with a fixed seed for synthetic calibration.
-Fractional Heron shares Heron's connectivity and adds RX and RZZ gates. For each
-gate, MQT Bench uses the duration and error for the selected qubits. If either
-value is missing, it uses the corresponding device-wide value for that gate, or
-`None` if the device supplies neither. MQT Bench models virtual Z rotations on
-Forte and IBEX with zero duration and error when both values are missing.
+Fractional Heron shares Heron's connectivity and adds RX and RZZ gates.
+
+When a provider report is available, MQT Bench uses the gate duration and error
+for the selected qubits. For each missing value, it tries the provider's
+device-wide value for that gate, then the catalog estimate. Unknown values
+remain `None`. MQT Bench models virtual Z rotations on Forte and IBEX with zero
+duration and error when both values are missing.
+
+The Amazon Braket report for Forte limits RZZ angles to `[0, pi/2]`. The
+original Forte catalog model has no such limit. When comparing benchmark results
+across releases, check `target.gate_has_angle_bounds("rzz")`. Folding rotations
+into this interval can add single-qubit gates.
 
 | Device                     | Architecture                  |
 | -------------------------- | ----------------------------- |

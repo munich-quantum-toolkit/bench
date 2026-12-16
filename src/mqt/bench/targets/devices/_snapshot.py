@@ -99,6 +99,12 @@ def device_instruction(name: str) -> Instruction:
     return instruction.copy()
 
 
+def _tick(data: Snapshot) -> float | None:
+    unit = data["duration_unit"]
+    scale = data["duration_scale_factor"]
+    return _SECONDS[unit] * (1.0 if scale is None else scale) if unit in _SECONDS else None
+
+
 def _seconds(value: float | None, tick: float | None) -> float | None:
     if value is None:
         return None
@@ -175,7 +181,7 @@ def _check_version(version: int) -> None:
         raise ValueError(msg)
 
 
-def target_from_snapshot(data: Snapshot) -> Target:
+def target_from_snapshot(data: Snapshot, *, model: Snapshot | None = None) -> Target:
     """Create a fresh Qiskit target with times in seconds."""
     _check_version(data["schema_version"])
     edges = data["coupling_map"]
@@ -187,11 +193,7 @@ def target_from_snapshot(data: Snapshot) -> Target:
                 msg = f"Invalid or duplicate coupling {pair}."
                 raise ValueError(msg)
             seen.add(pair)
-    scale = data["duration_scale_factor"]
-    if scale is None:
-        scale = 1.0
-    unit = data["duration_unit"]
-    tick = _SECONDS[unit] * scale if unit in _SECONDS else None
+    tick = _tick(data)
     sites = data["sites"]
     qubit_properties = None
     if sites is not None:
@@ -208,15 +210,28 @@ def target_from_snapshot(data: Snapshot) -> Target:
     parameters: dict[str, Parameter] = {}
     for name, op in operations.items():
         instruction = device_instruction(name)
-        if "parameter_names" in op:
-            instruction.params = [parameters.setdefault(key, Parameter(key)) for key in op["parameter_names"]]
+        definition = model["operations"].get(name, op) if model is not None else op
+        if "parameter_names" in definition:
+            instruction.params = [parameters.setdefault(key, Parameter(key)) for key in definition["parameter_names"]]
         properties = _instruction_properties(data, op, instruction.num_qubits, tick)
+        if model is not None and name in model["operations"]:
+            # Preserve the catalog order for seeded routing. A provider can
+            # reorder links or list a symmetric CZ in the opposite direction.
+            order = _uniform_sites(model, instruction.num_qubits)
+            properties = {sites: properties[sites] for sites in order if sites in properties} | properties
+            # The catalog and the provider can use different timing units.
+            estimate = _properties(definition, _tick(model))
+            for value in properties.values():
+                if value.duration is None:
+                    value.duration = estimate.duration
+                if value.error is None:
+                    value.error = estimate.error
         if name == "rz" and data.get("virtual_rz"):
             for value in properties.values():
                 if value.duration is None and value.error is None:
                     value.duration = value.error = 0
         target.add_instruction(instruction, properties, name=name, angle_bounds=op.get("angle_bounds"))
-    if data.get("if_else"):
+    if data.get("if_else") or (model is not None and model.get("if_else")):
         target.add_instruction(IfElseOp, name="if_else")
     if data.get("barrier"):
         target.add_instruction(Barrier, name="barrier")
@@ -253,7 +268,20 @@ def _generic_target(model: dict) -> Target:
     return target
 
 
-def load_snapshot(name: str) -> Target:
+@cache
+def provider_snapshot(name: str) -> Snapshot | None:
+    """Read a provider report without substituting catalog estimates."""
+    path = files("mqt.bench.targets.devices").joinpath("snapshots", f"{name}.qdmi.json")
+    if not path.is_file():
+        return None
+    data: Snapshot = json.loads(path.read_text(encoding="utf-8"))
+    if data["name"] != name:
+        msg = f"Expected a snapshot for {name!r}."
+        raise ValueError(msg)
+    return data
+
+
+def load_snapshot(name: str, *, provider: Snapshot | None = None) -> Target:
     """Build a fresh target from its catalog entry."""
     model = catalog()[name]
     if "fractional_base" in model:
@@ -265,6 +293,10 @@ def load_snapshot(name: str) -> Target:
         target = _generic_target(model)
     else:
         snapshot = cast("Snapshot", {**model, "schema_version": 1, "name": name})
+        if provider is None:
+            provider = provider_snapshot(name)
+        if provider is not None:
+            return target_from_snapshot(provider, model=snapshot)
         return target_from_snapshot(snapshot)
     target.description = name
     return target
