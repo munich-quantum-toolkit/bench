@@ -6,21 +6,26 @@
 #
 # Licensed under the MIT License
 
-"""Compile native gate aliases through standard Qiskit gates."""
+"""Prepare native targets and compile gate aliases and fractional rotations."""
 
 from __future__ import annotations
 
 from copy import deepcopy
-from math import pi
+from math import atan, pi, remainder, tan
+from typing import TYPE_CHECKING
 
 from qiskit import QuantumCircuit
-from qiskit.circuit import EquivalenceLibrary, Gate
+from qiskit.circuit import EquivalenceLibrary, Gate, Parameter
 from qiskit.circuit.equivalence_library import StandardEquivalenceLibrary
-from qiskit.circuit.library import RXGate, SXdgGate, SXGate, XGate
+from qiskit.circuit.library import RXGate, RZZGate, SXdgGate, SXGate, XGate
 from qiskit.transpiler import PassManager, Target
-from qiskit.transpiler.passes import BasisTranslator
+from qiskit.transpiler.passes import BasisTranslator, WrapAngles
 
-from .ionq import GPI2Gate, GPIGate
+from ._gates import GPI2Gate, GPIGate
+
+if TYPE_CHECKING:
+    from qiskit.dagcircuit import DAGCircuit
+    from qiskit.passmanager import Task
 
 
 def prepare_target(target: Target, *, native_num_qubits: int | None = None) -> tuple[Target, PassManager | None]:
@@ -124,3 +129,46 @@ def prepare_target(target: Target, *, native_num_qubits: int | None = None) -> t
         else None
     )
     return compilation_target, lowering
+
+
+def add_fractional_gates(target: Target) -> None:
+    """Add fractional gates on Heron's existing sites and couplings."""
+    target.add_instruction(RXGate(Parameter("theta")), deepcopy(target["sx"]))
+    target.add_instruction(RZZGate(Parameter("theta")), deepcopy(target["cz"]), angle_bounds=[(0, pi / 2)])
+
+
+def configure_fractional_angles(manager: PassManager, target: Target) -> None:
+    """Legalize numeric RZZ angles using Qiskit's local wrapping registry."""
+    if (
+        not {"x", "rz", "rzz"}.issubset(target.operation_names)
+        or not isinstance(target.operation_from_name("rzz"), RZZGate)
+        or not target.gate_has_angle_bounds("rzz")
+        or not all(target.supported_angle_bound("rzz", [angle]) for angle in (0, pi / 2))
+    ):
+        return
+
+    def fold(angles: list[float], _qubits: list[int]) -> DAGCircuit:
+        # Reduce modulo 4*pi without losing precision for large angles.
+        angle = 4 * atan(tan(angles[0] / 4))
+        folded = remainder(angle, pi)
+        turns = round((angle - folded) / pi)
+        circuit = QuantumCircuit(2, global_phase=turns * pi / 2)
+        if folded < 0:
+            circuit.x(0)
+        if folded:
+            circuit.rzz(abs(folded), 0, 1)
+        if folded < 0:
+            circuit.x(0)
+        if turns % 2:
+            circuit.rz(pi, 0)
+            circuit.rz(pi, 1)
+        return circuit.to_dag()
+
+    def configure(task: Task) -> None:
+        if isinstance(task, WrapAngles):
+            task.registry = deepcopy(task.registry)
+            task.registry.add_wrapper("rzz", fold)
+        for child in getattr(task, "tasks", ()):
+            configure(child)
+
+    configure(manager.to_flow_controller())

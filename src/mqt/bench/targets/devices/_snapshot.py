@@ -21,7 +21,8 @@ from qiskit.circuit import Barrier, BreakLoopOp, ContinueLoopOp, IfElseOp, Param
 from qiskit.circuit.library.standard_gates import get_standard_gate_name_mapping
 from qiskit.transpiler import CouplingMap, InstructionProperties, QubitProperties, Target
 
-from ..gatesets import custom_gate_factories, get_gateset
+from ..gatesets import add_fractional_gates, get_gateset
+from ..gatesets._gates import custom_gate_factories
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
@@ -267,8 +268,6 @@ def load_snapshot(name: str) -> Target:
     """Build a fresh target from its catalog entry."""
     model = catalog()[name]
     if "fractional_base" in model:
-        from ..gatesets.ibm import add_fractional_gates  # ruff:ignore[import-outside-top-level]
-
         target = load_snapshot(model["fractional_base"])
         add_fractional_gates(target)
     elif "generic_backend" in model:

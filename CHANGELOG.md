@@ -27,9 +27,10 @@ that minor releases may include breaking changes.
 ### Changed
 
 - ✨ Use `get_device()` and `get_gateset()` in place of vendor-specific
-  factories. The offline catalog includes IonQ Forte Enterprise and logical IQM
-  Sirius. Use `get_target_for_qdmi()` to map benchmarks to an open QDMI device
-  ([#1216]) ([**@simon1hofmann**])
+  factories. Import IonQ gates and IBM fractional gate helpers from
+  `mqt.bench.targets.gatesets`. The offline catalog includes IonQ Forte
+  Enterprise and logical IQM Sirius. Use `get_target_for_qdmi()` to map
+  benchmarks to an open QDMI device ([#1216]) ([**@simon1hofmann**])
 - ⚡ Skip graph construction for QAOA circuits with zero layers ([#1210])
   ([**@simon1hofmann**])
 - ⚡ Speed up circuit generation for repeated quantum walk steps and mirror

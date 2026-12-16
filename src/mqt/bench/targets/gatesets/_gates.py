@@ -33,17 +33,23 @@
 # limitations under the License.
 
 
-"""IonQ GPI and GPI2 gates in radians."""
+# MQT Bench adapted the IonQ gates to use radians and added native gate factories.
+
+"""Custom gates and fixed rotations for native targets."""
 
 from __future__ import annotations
 
+from math import pi
 from typing import TYPE_CHECKING
 
 import numpy as np
 from qiskit import QuantumCircuit
-from qiskit.circuit import Gate
+from qiskit.circuit import Gate, Parameter
+from qiskit.circuit.library import RXGate
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     from qiskit.circuit import ParameterExpression
 
 
@@ -73,3 +79,16 @@ class GPI2Gate(Gate):
         qc = QuantumCircuit(1)
         qc.r(np.pi / 2, self.params[0], 0)
         self.definition = qc
+
+
+def custom_gate_factories() -> dict[str, Callable[[], Gate]]:
+    """Build fresh gate factories with a shared phase for GPI and GPI2."""
+    phase = Parameter("alpha")
+    return {
+        "gpi": lambda: GPIGate(phase),
+        "gpi2": lambda: GPI2Gate(phase),
+        "rxpi": lambda: RXGate(pi),
+        "rxpidg": lambda: RXGate(-pi),
+        "rxpi2": lambda: RXGate(pi / 2),
+        "rxpi2dg": lambda: RXGate(-pi / 2),
+    }
