@@ -29,6 +29,8 @@ that minor releases may include breaking changes.
 - ♻️ Use `get_gateset()` in place of vendor-specific gate set factories. Import
   IonQ gates and IBM fractional gate helpers from `mqt.bench.targets.gatesets`
   ([#1227]) ([**@simon1hofmann**])
+- ⚡ Reduce setup time for native gate sets and for mapping to IonQ, Rigetti and
+  fractional Heron targets ([#1227]) ([**@simon1hofmann**])
 - ⚡ Skip graph construction for QAOA circuits with zero layers ([#1210])
   ([**@simon1hofmann**])
 - ⚡ Speed up circuit generation for repeated quantum walk steps and mirror
