@@ -42,6 +42,13 @@ def test_known_depth(name: str) -> None:
     assert mapped.depth() == 7
 
 
+@pytest.mark.parametrize(("name", "cz_count"), [("iqm_crystal_20", 60), ("rigetti_cepheus_108", 370)])
+def test_seeded_routing_circuit(name: str, cz_count: int) -> None:
+    """Keep the seeded routing workload stable when a device loads from a snapshot."""
+    circuit, _ = generate_routing_benchmark(get_device(name), depth=10, seed=42)
+    assert circuit.count_ops()["cz"] == cz_count
+
+
 def test_fixed_gate_parameters() -> None:
     """Editing a generated gate leaves the target and other gates intact."""
     target = Target(num_qubits=2)
