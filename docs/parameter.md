@@ -154,9 +154,9 @@ for name in get_available_gateset_names():
 ```
 
 Gate angles use radians. Rigetti's `rxpi`, `rxpidg`, `rxpi2`, and `rxpi2dg` fix
-RX angles to pi, -pi, pi/2, and -pi/2. Fractional Heron targets accept RZZ
-angles in `[0, pi/2]`. Bind symbolic parameters before compilation so Qiskit can
-fold angles into this interval.
+RX angles to pi, -pi, pi/2, and -pi/2. Fractional Heron and [Forte Enterprise]
+targets accept RZZ angles in `[0, pi/2]`. Bind symbolic parameters before
+compilation so Qiskit can fold angles into this interval.
 
 ## Synthetic routing benchmarks
 
@@ -196,9 +196,12 @@ resynthesis.
 
 ## Device Support
 
-Use `get_device(name)` to obtain a target for mapped compilation. The table
-lists the built-in devices. `get_available_device_names()` returns the names
-available in your installation.
+Use `get_device(name)` to obtain a fresh target for mapped compilation.
+`get_available_device_names()` lists the models available in your installation.
+All built-in models work offline without provider packages or credentials. IBM
+models use Qiskit's `GenericBackendV2` with a fixed seed for synthetic
+calibration. Fractional Heron shares Heron's connectivity and adds RX and RZZ
+gates.
 
 | Device                     | Architecture                  |
 | -------------------------- | ----------------------------- |
@@ -207,14 +210,20 @@ available in your installation.
 | `ibm_heron_156_fractional` | Heron with [fractional gates] |
 | `ibm_nighthawk_120`        | Nighthawk, 12-by-10 grid      |
 | `ionq_forte_36`            | Forte, all-to-all             |
+| `ionq_forte_enterprise_36` | Forte Enterprise, all-to-all  |
 | `iqm_crystal_5`            | IQM Spark                     |
 | `iqm_crystal_20`           | Garnet                        |
 | `iqm_crystal_54`           | Emerald                       |
+| `iqm_sirius_16`            | Sirius, logical all-to-all CZ |
 | `quantinuum_h2_56`         | H2, all-to-all                |
 | `rigetti_cepheus_108`      | [Cepheus], 12-by-9 grid       |
 
-See the {doc}`Quickstart <quickstart>` for examples at all four abstraction
-levels.
+The [Sirius] model uses IQM's [simplified architecture] and has no measured
+calibrations. Its CZ gates omit the MOVE operations through the shared
+resonator. Use IQM's transpiler to insert them before execution.
 
 [Cepheus]: https://aws.amazon.com/blogs/quantum-computing/amazon-braket-launches-rigetti-cepheus-1-108q-superconducting-device/
 [fractional gates]: https://quantum.cloud.ibm.com/docs/en/guides/fractional-gates
+[Forte Enterprise]: https://www.ionq.com/quantum-systems/forte-enterprise
+[simplified architecture]: https://docs.iqm.tech/iqm-client/api/iqm.iqm_client.transpile.html
+[Sirius]: https://iqm.tech/blog/quantum-chemistry-in-the-cloud-kvantifys-qdk-on-iqm-resonance/

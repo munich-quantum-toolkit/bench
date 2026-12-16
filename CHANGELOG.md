@@ -14,6 +14,8 @@ that minor releases may include breaking changes.
 
 ### Added
 
+- ✨ Compile offline for IonQ Forte Enterprise and the logical IQM Sirius model
+  ([#1228]) ([**@simon1hofmann**])
 - ✨ Query compact ideal measurement distributions for GHZ, W states,
   Bernstein-Vazirani, Deutsch-Jozsa, exact phase estimation and Grover ([#1220])
   ([**@simon1hofmann**], [**@grageragarces**])
@@ -26,6 +28,9 @@ that minor releases may include breaking changes.
 
 ### Changed
 
+- ♻️ Use `get_device()` in place of vendor-specific device factories. The
+  offline catalog preserves existing device names ([#1228])
+  ([**@simon1hofmann**])
 - ♻️ Use `get_gateset()` in place of vendor-specific gate set factories. Import
   IonQ gates and IBM fractional gate helpers from `mqt.bench.targets.gatesets`
   ([#1227]) ([**@simon1hofmann**])
@@ -353,6 +358,7 @@ _📚 Refer to the [GitHub Release Notes] for previous changelogs._
 
 <!-- PR links (sorted by PR number in descending order) -->
 
+[#1228]: https://github.com/munich-quantum-toolkit/bench/pull/1228
 [#1227]: https://github.com/munich-quantum-toolkit/bench/pull/1227
 [#1220]: https://github.com/munich-quantum-toolkit/bench/pull/1220
 [#1219]: https://github.com/munich-quantum-toolkit/bench/pull/1219
