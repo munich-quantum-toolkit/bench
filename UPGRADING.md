@@ -17,10 +17,15 @@ This release removes the attributes for querying the version of the Python
 package, `mqt.bench.__version__` and `mqt.bench.__version_tuple__`. Use
 `importlib.metadata.version("mqt-bench")` to query the installed version.
 
-### Gate set imports
+### Device and gate set imports
 
-Use `get_gateset("ibm_heron")` from `mqt.bench.targets` in place of
-`get_ibm_heron_gateset()`. All gate set names still work.
+Import `get_device` and `get_gateset` from `mqt.bench.targets` in place of
+vendor-specific factories. All device and gate set names still work.
+
+| Previous call             | Replacement                   |
+| ------------------------- | ----------------------------- |
+| `get_ibm_heron_156()`     | `get_device("ibm_heron_156")` |
+| `get_ibm_heron_gateset()` | `get_gateset("ibm_heron")`    |
 
 Import `GPIGate`, `GPI2Gate`, `add_fractional_gates`, and
 `configure_fractional_angles` from `mqt.bench.targets.gatesets`. The
