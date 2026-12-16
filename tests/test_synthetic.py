@@ -15,7 +15,7 @@ from math import pi
 import pytest
 from qiskit import transpile
 from qiskit.circuit import Parameter
-from qiskit.circuit.library import CXGate, RZZGate
+from qiskit.circuit.library import CRXGate, RZZGate
 from qiskit.transpiler import Target
 
 from mqt.bench.synthetic import generate_routing_benchmark
@@ -59,14 +59,15 @@ def test_fixed_gate_parameters() -> None:
 
 
 def test_directed_layout() -> None:
-    """Qiskit can use the layout on a directed target without routing."""
+    """Bind controlled rotations and preserve the layout on a directed target."""
     target = Target(num_qubits=4)
-    target.add_instruction(CXGate(), {(3, 0): None, (1, 2): None})
+    target.add_instruction(CRXGate(Parameter("theta")), {(3, 0): None, (1, 2): None})
     target.add_instruction(RZZGate(Parameter("a")), angle_bounds=[(0, pi / 8)])
     circuit, layout = generate_routing_benchmark(target, 3, seed=5)
+    assert all(inst.operation.params == [pi / 4] for inst in circuit)
     assert (circuit, layout) == generate_routing_benchmark(target, 3, seed=5)
     mapped = transpile(circuit, target=target, initial_layout=layout, routing_method="none", optimization_level=0)
-    assert mapped.count_ops() == {"cx": 6}
+    assert mapped.count_ops() == {"crx": 6}
     assert mapped.depth() == 3
 
 

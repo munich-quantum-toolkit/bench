@@ -203,19 +203,20 @@ def target_from_snapshot(data: Snapshot, *, model: Snapshot | None = None) -> Ta
     if data.get("virtual_rz") and "rz" not in operations:
         operations = {**operations, "rz": Operation(duration=None, error=None)}
     parameters: dict[str, Parameter] = {}
+    model_tick = _tick(model) if model is not None else None
     for name, op in operations.items():
         definition = model["operations"].get(name) if model is not None else None
         instruction = target_instruction(name, parameters, (definition or op).get("parameter_names"))
-        estimate = None
-        order = None
-        if model is not None and definition is not None:
-            estimate = _properties(definition, _tick(model))
-            # Match the catalog order for seeded routing. Keep new placements at the end.
-            if "placements" in op or data["coupling_map"] != model["coupling_map"]:
-                order = _uniform_sites(model, instruction.num_qubits)
+        estimate = _properties(definition, model_tick) if definition is not None else None
         properties = _instruction_properties(data, op, instruction.num_qubits, tick, estimate)
-        if order is not None:
-            properties = {sites: properties[sites] for sites in order if sites in properties} | properties
+        if model is not None and (
+            definition is None or "placements" in op or data["coupling_map"] != model["coupling_map"]
+        ):
+            # Keep seeded routing independent of the order in each provider report.
+            order = _uniform_sites(model, instruction.num_qubits) if definition is not None else ()
+            ordered = {qargs: properties[qargs] for qargs in order if qargs in properties}
+            ordered.update((qargs, properties[qargs]) for qargs in sorted(properties.keys() - ordered.keys()))
+            properties = ordered
         if name == "rz" and data.get("virtual_rz"):
             for value in properties.values():
                 if value.duration is None and value.error is None:

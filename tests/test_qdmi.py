@@ -122,13 +122,13 @@ def test_iqm_snapshot(unit: str, scale: float | None, tick: float) -> None:
     assert model["cz"][1, 0].duration == pytest.approx(200 * tick, abs=0)
     assert model["cz"][1, 0].error == pytest.approx(0.003)
 
-    device.id = "custom.qpu"
+    device.id = "iqm.lab-model"
     custom = get_target_for_qdmi(device)
     assert set(custom["cz"]) == {(1, 0)}
     assert set(custom.operation_from_name("r").params).isdisjoint(model.operation_from_name("r").params)
     assert get_target_for_qdmi(device, provider="iqm")["cz"][0, 1].error == pytest.approx(0.003)
     source = snapshot_device(device, provider="iqm")["source"]
-    assert source["device_id"] == "custom.qpu"
+    assert source["device_id"] == "iqm.lab-model"
     assert source["calibration_set_id"] == "calibration-id"
 
 
@@ -190,12 +190,12 @@ def test_braket_ionq(device_id: str, *, standard: bool) -> None:
     assert circuit.count_ops()["rzz"] == 1
 
 
-@pytest.mark.parametrize("device_id", ["amazon.braket.aqt.ibex-q1", "custom.qpu"])
+@pytest.mark.parametrize("device_id", ["amazon.braket.aqt.ibex-q1", "amazon.braket.lab-model"])
 def test_braket_aqt(device_id: str) -> None:
     """IBEX virtual Z rotations take no time even if a manifest renames the device."""
     device = _device(device_id, _operation("prx", 1, 2), _operation("xx", 2, 1), _operation("rz", 1, 1))
     device.query_custom_property.return_value = b"mqt.compiler-target.v1:all-to-all-homogeneous"
-    if device_id == "custom.qpu":
+    if device_id == "amazon.braket.lab-model":
         assert get_target_for_qdmi(device)["rz"][0,].duration is None
         target = get_target_for_qdmi(device, provider="braket")
     else:
@@ -243,6 +243,18 @@ def test_braket_rigetti(*, standard: bool) -> None:
     assert model["rxpi"][0,].error is None
 
 
+@pytest.mark.parametrize("device_id", ["pasqal.lab", "rigetti.lab", "ibm.lab", "amazon.braket.ionq.lab"])
+def test_custom_device_id(device_id: str) -> None:
+    """A custom gate model can use unrestricted rotations regardless of its ID."""
+    device = _device(device_id, _operation("rx", 1, 1), _operation("rzz", 2, 1))
+    device.is_fully_connected.return_value = True
+    for op in device.operations():
+        op.is_applicable_everywhere.return_value = True
+    target = get_target_for_qdmi(device)
+    assert target.instruction_supported("rx", (0,), parameters=[0.1])
+    assert target.instruction_supported("rzz", (0, 1), parameters=[pi])
+
+
 def test_fixed_rx() -> None:
     """A named rotation fixes the angle without taking a parameter."""
     rx = _operation("rxpi", 1, 0)
@@ -283,12 +295,15 @@ def test_unsupported_qdmi_data() -> None:
         get_target_for_qdmi(device)
     cz.fidelity.return_value = None
     control = _operation("if_else", 0, 0)
+    restricted = _operation("barrier", None, 0)
+    restricted.is_applicable_everywhere.return_value = False
     for operations, reason in (
         ([cz, cz], "Duplicate"),
         ([_operation("rz", 1, 0)], "signature"),
         ([cz, _operation("barrier", 0, 1)], "directive"),
         ([cz, _operation("if_else", 1, 0)], "directive"),
         ([cz, control, control], "directive"),
+        ([cz, restricted], "directive"),
         ([], "no supported operations"),
         ([_operation("move", 2, 0)], "move"),
     ):
@@ -356,7 +371,7 @@ def test_iqm_refresh(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     device.operations.return_value = [cz, *(op for op in local.operations() if op.name() != "cz")]
     name = "iqm_crystal_20"
     baseline = get_device(name)
-    data = json.loads(capture(name, "iqm.garnet"))
+    data = json.loads(capture(name, "iqm"))
     assert "if_else" not in data
     assert data["operations"]["cz"]["placements"][0]["duration"] is None
     reports[name] = data
@@ -368,17 +383,32 @@ def test_iqm_refresh(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     assert circuit.count_ops()["cz"] == 60
     assert generate_routing_benchmark(target, 10, seed=42) == (circuit, layout)
 
+    # A provider may reorder new links and the placements of a new gate between reports.
+    first, second, third, fourth, fifth = local.sites()[:5]
+    device.coupling_map.return_value = [*(local.coupling_map() or []), (first, third), (first, fifth)]
+    cz.sites.return_value.extend([first, third, first, fifth])
+    cx = _operation("cx", 2, 0)
+    cx.sites.return_value = [first, second, second, first, first, fourth, fourth, first]
+    device.operations.return_value.append(cx)
+    reports[name] = json.loads(capture(name, "iqm"))
+    expanded = get_device(name)
+    assert (0, 2) in expanded["cz"]
+    expected = generate_routing_benchmark(expanded, 10, seed=42)
+    cz.sites.return_value.reverse()
+    cx.sites.return_value.reverse()
+    reports[name] = json.loads(capture(name, "iqm"))
+    assert generate_routing_benchmark(get_device(name), 10, seed=42) == expected
+
     cz.fidelity.side_effect = None
     cz.fidelity.return_value = None
     with pytest.raises(ValueError, match="cz error"):
-        capture(name, "iqm.garnet")
-    first, second, third = local.sites()[:3]
+        capture(name, "iqm")
     cz.sites.return_value = [first, second, second, third]
     with pytest.raises(ValueError, match="Missing cz placements"):
-        capture(name, "iqm.garnet")
+        capture(name, "iqm")
     device.operations.return_value = [op for op in local.operations() if op.name() != "measure"]
     with pytest.raises(ValueError, match="width and native gates"):
-        capture(name, "iqm.garnet")
+        capture(name, "iqm")
     report = summary.read_text(encoding="utf-8")
     assert "cz error" in report
     assert "Missing cz placements" in report
@@ -386,7 +416,7 @@ def test_iqm_refresh(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     device.operations.return_value = local.operations()
     device.name.return_value = f"Model with {token}"
     with pytest.raises(ValueError, match="Refusing to export credentials"):
-        capture(name, "iqm.garnet")
+        capture(name, "iqm")
 
 
 def test_braket_refresh(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
@@ -450,7 +480,7 @@ def test_braket_refresh(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None
     # A virtual rotation must not hide a lost provider measurement.
     rz.fidelity.return_value = None
     with pytest.raises(ValueError, match="rz error"):
-        refresh["capture"]("aqt_ibex_12", ibex.id)
+        refresh["capture"]("aqt_ibex_12", "braket")
     (output / "other.qdmi.json").write_text(json.dumps(data), encoding="utf-8")
     with pytest.raises(ValueError, match="Expected a snapshot for 'other'"):
         read_report("other")

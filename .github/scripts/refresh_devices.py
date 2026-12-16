@@ -32,6 +32,8 @@ from mqt.bench.targets.devices._snapshot import (  # ruff:ignore[import-private-
 )
 
 if TYPE_CHECKING:
+    from typing import Literal
+
     from qiskit.transpiler import Target
 
 _DEVICES = {
@@ -106,11 +108,12 @@ def _validate_refresh(model: Target, expected: Target) -> None:
         raise CalibrationLossError(msg)
 
 
-def capture(name: str, device_id: str) -> str:
+def capture(name: str, provider: Literal["iqm", "braket"]) -> str:
     """Check that the refreshed model still supports the registered target."""
-    iqm = device_id.startswith("iqm.")
+    device_id = _DEVICES[provider][name]
+    iqm = provider == "iqm"
     device = open_device(device_id, token=os.environ["IQM_TOKEN"]) if iqm else open_device(device_id)
-    data = snapshot_device(device)
+    data = snapshot_device(device, provider=provider)
     data["name"] = name
     data["source"].update(
         captured_at=datetime.now(UTC).isoformat(timespec="seconds"),
@@ -145,9 +148,9 @@ def main() -> None:
     args = parser.parse_args()
     batch = {}
     losses = []
-    for name, device_id in _DEVICES[args.provider].items():
+    for name in _DEVICES[args.provider]:
         try:
-            batch[name] = capture(name, device_id)
+            batch[name] = capture(name, args.provider)
         except CalibrationLossError as exc:
             losses.append(str(exc))
     if losses:

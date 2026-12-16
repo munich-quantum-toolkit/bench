@@ -40,9 +40,9 @@ MQT Bench converts each fidelity to an error with `1 - fidelity`. For each
 placement, it uses the provider's gate duration and error, then the provider's
 device-wide values for that gate. The offline model uses catalog estimates only
 for durations and errors that remain unknown. Both pinned providers omit gate
-durations. The catalog also preserves placement order for seeded routing. The
-offline IQM model adds classical control (`if_else`) and treats CZ gates as
-bidirectional.
+durations. For seeded routing, MQT Bench keeps the catalog placement order and
+appends new placements sorted by qubit indices. The offline IQM model adds
+classical control (`if_else`) and treats CZ gates as bidirectional.
 
 Review the capture summary linked in the PR. A new RZZ angle limit of `[0, π/2]`
 radians on Forte can change gate counts when the compiler folds angles into this

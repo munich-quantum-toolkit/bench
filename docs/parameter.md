@@ -258,9 +258,10 @@ values remain `None`. Virtual Z rotations on Forte and IBEX take zero time and
 have zero error when both values are missing.
 
 MQT Bench checks angle restrictions and preserves directed connections. It
-recognizes the `iqm.` and `amazon.braket.` prefixes in device IDs. For a custom
-ID, pass `provider="iqm"` to treat direct IQM CZ gates as symmetric or
-`provider="braket"` to apply the virtual Z convention to IBEX and Forte.
+recognizes the packaged device IDs for direct IQM and Amazon Braket. For a
+custom ID, pass `provider="iqm"` to treat direct IQM CZ gates as symmetric or
+`provider="braket"` to apply the virtual Z convention to IBEX and Forte. A
+shared ID prefix alone does not select a provider.
 
 The adapter rejects IQM `prx_12` and `measure_012` because they use a third
 energy level. For Sirius gate counts, use the logical model above. [Pasqal QDMI]

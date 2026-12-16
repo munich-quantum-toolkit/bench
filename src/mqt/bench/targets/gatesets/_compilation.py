@@ -18,7 +18,7 @@ from qiskit import QuantumCircuit
 from qiskit.circuit import EquivalenceLibrary, Gate, Parameter
 from qiskit.circuit.equivalence_library import StandardEquivalenceLibrary
 from qiskit.circuit.library import RXGate, RZZGate, SXdgGate, SXGate, XGate
-from qiskit.transpiler import PassManager, Target
+from qiskit.transpiler import InstructionProperties, PassManager, Target
 from qiskit.transpiler.passes import BasisTranslator, WrapAngles
 
 from ._gates import FIXED_RX, GPI2Gate, GPIGate
@@ -26,6 +26,16 @@ from ._gates import FIXED_RX, GPI2Gate, GPIGate
 if TYPE_CHECKING:
     from qiskit.dagcircuit import DAGCircuit
     from qiskit.passmanager import Task
+
+    _Properties = dict[tuple[int, ...] | None, InstructionProperties | None]
+
+
+def _copy_properties(placements: _Properties) -> _Properties:
+    """Reuse immutable site tuples and copy only mutable calibration data."""
+    return {
+        sites: InstructionProperties(p.duration, p.error) if type(p) is InstructionProperties else deepcopy(p)
+        for sites, p in placements.items()
+    }
 
 
 def prepare_target(target: Target, *, native_num_qubits: int | None = None) -> tuple[Target, PassManager | None]:
@@ -65,11 +75,9 @@ def prepare_target(target: Target, *, native_num_qubits: int | None = None) -> t
     if not native:
         for alias, (standard_gate, _, _) in standard_gates.items():
             if standard_gate.name not in standard_properties:
-                standard_properties[standard_gate.name] = (
-                    deepcopy(target[standard_gate.name]) if standard_gate.name in target.operation_names else {}
-                )
+                standard_properties[standard_gate.name] = dict(target.get(standard_gate.name, {}))
             for qargs, calibration in target[alias].items():
-                standard_properties[standard_gate.name].setdefault(qargs, deepcopy(calibration))
+                standard_properties[standard_gate.name].setdefault(qargs, calibration)
 
     angle_bounds = {}
     if target.has_angle_bounds():
@@ -100,19 +108,22 @@ def prepare_target(target: Target, *, native_num_qubits: int | None = None) -> t
         )
     library = EquivalenceLibrary(base=StandardEquivalenceLibrary)
     for name in target.operation_names:
-        operation = target.operation_from_name(name)
-        properties = None if native or isinstance(operation, type) else deepcopy(target[name])
-        standard_name = standard_gates[name][0].name if name in standard_gates else name
-        if standard_name in standard_properties:
-            properties = None if None in standard_properties[standard_name] else standard_properties[standard_name]
-        if name not in standard_gates:
-            if name not in compilation_target.operation_names:
-                bounds = {"angle_bounds": angle_bounds[name]} if name in angle_bounds else {}
-                compilation_target.add_instruction(operation, properties, name=name, **bounds)
+        alias = standard_gates.get(name)
+        standard_name = alias[0].name if alias else name
+        if standard_name not in compilation_target.operation_names:
+            operation = alias[0] if alias else target.operation_from_name(name)
+            properties = None
+            if not native and not isinstance(operation, type):
+                merged = standard_properties.get(standard_name)
+                if merged is None:
+                    properties = _copy_properties(target[name])
+                elif None not in merged:
+                    properties = _copy_properties(merged)
+            bounds = {"angle_bounds": angle_bounds[standard_name]} if standard_name in angle_bounds else {}
+            compilation_target.add_instruction(operation, properties, name=standard_name, **bounds)
+        if alias is None:
             continue
-        standard_gate, angle, phase = standard_gates[name]
-        if standard_gate.name not in compilation_target.operation_names:
-            compilation_target.add_instruction(standard_gate, properties)
+        standard_gate, angle, phase = alias
         if name in {"gpi", "gpi2"}:
             gate = GPIGate(angle) if name == "gpi" else GPI2Gate(angle)
         else:
@@ -133,8 +144,8 @@ def prepare_target(target: Target, *, native_num_qubits: int | None = None) -> t
 def add_fractional_gates(target: Target) -> None:
     """Add fractional gates on Heron's existing sites and couplings."""
     theta = Parameter("theta")
-    target.add_instruction(RXGate(theta), deepcopy(target["sx"]))
-    target.add_instruction(RZZGate(theta), deepcopy(target["cz"]), angle_bounds=[(0, pi / 2)])
+    target.add_instruction(RXGate(theta), _copy_properties(target["sx"]))
+    target.add_instruction(RZZGate(theta), _copy_properties(target["cz"]), angle_bounds=[(0, pi / 2)])
 
 
 def configure_fractional_angles(manager: PassManager, target: Target) -> None:

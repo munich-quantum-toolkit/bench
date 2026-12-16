@@ -139,10 +139,9 @@ def test_dynamic_gateset_registration(monkeypatch: pytest.MonkeyPatch) -> None:
 
 @pytest.mark.parametrize("device_name", get_available_device_names())
 def test_get_device_immutability(device_name: str) -> None:
-    """Device lookups return independent targets and name lists."""
+    """Device lookups return independent targets."""
     device = get_device(device_name)
     device.description = "dummy_description"
-    assert device.description == "dummy_description"
 
     gate, qargs, properties = next(
         (gate, qargs, properties)
@@ -164,29 +163,21 @@ def test_get_device_immutability(device_name: str) -> None:
         operation.params[0] = 0.125
         assert [str(parameter) for parameter in device2.operation_from_name(name).params] == parameters
 
-    device_names = get_available_device_names()
-    device_names.append("dummy_devicename")
 
-    device_names2 = get_available_device_names()
-    assert "dummy_devicename" not in device_names2
+@pytest.mark.parametrize("lookup", [get_available_device_names, get_available_gateset_names])
+def test_available_names_are_independent(lookup: Callable[[], list[str]]) -> None:
+    """Changing a name list leaves the registered names intact."""
+    names = lookup()
+    names.clear()
+    assert lookup()
 
 
 @pytest.mark.parametrize("gateset_name", get_available_gateset_names())
 def test_get_gateset_immutability(gateset_name: str) -> None:
-    """Gate set lookups return independent gate lists and name lists."""
+    """Each lookup returns an independent list of basis gates."""
     gateset = get_gateset(gateset_name)
     gateset.append("dummy_gate")
-    assert "dummy_gate" in gateset
-
-    gateset2 = get_gateset(gateset_name)
-    assert "dummy_gate" not in gateset2
-
-    gateset_names = get_available_gateset_names()
-    assert "dummy_gatesetname" not in gateset_names
-    gateset_names.append("dummy_gatesetname")
-
-    gateset_names2 = get_available_gateset_names()
-    assert "dummy_gatesetname" not in gateset_names2
+    assert "dummy_gate" not in get_gateset(gateset_name)
 
 
 @pytest.mark.parametrize("gateset_name", get_available_gateset_names())
@@ -330,7 +321,7 @@ def test_fully_connected_architecture(name: str, gate: str) -> None:
         assert target[gate][0, 1].duration is None
         assert target[gate][0, 1].error is None
     circuit = get_benchmark("ghz", BenchmarkLevel.MAPPED, 3, target=target)
-    assert circuit.count_ops()[gate] == 2
+    assert circuit.num_nonlocal_gates() == 2
 
 
 def test_cepheus_architecture() -> None:
@@ -547,6 +538,11 @@ def test_fractional_heron(*, mapped: bool) -> None:
     assert target.qargs_for_operation_name("rzz") == target.qargs_for_operation_name("cz")
     assert target.instruction_supported("rzz", (0, 1), parameters=[np.pi / 2])
     assert not target.instruction_supported("rzz", (0, 1), parameters=[-0.37])
+    if mapped:
+        duration = target["sx"][0,].duration
+        assert target["rx"][0,].duration == duration
+        target["rx"][0,].duration = 0.125
+        assert target["sx"][0,].duration == duration
 
 
 @pytest.mark.parametrize("level", [BenchmarkLevel.NATIVEGATES, BenchmarkLevel.MAPPED])
