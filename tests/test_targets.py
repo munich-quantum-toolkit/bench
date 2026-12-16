@@ -575,6 +575,11 @@ def test_fractional_heron(*, mapped: bool) -> None:
     assert target.qargs_for_operation_name("rzz") == target.qargs_for_operation_name("cz")
     assert target.instruction_supported("rzz", (0, 1), parameters=[np.pi / 2])
     assert not target.instruction_supported("rzz", (0, 1), parameters=[-0.37])
+    if mapped:
+        duration = target["sx"][0,].duration
+        assert target["rx"][0,].duration == duration
+        target["rx"][0,].duration = 0.125
+        assert target["sx"][0,].duration == duration
 
 
 @pytest.mark.parametrize("level", [BenchmarkLevel.NATIVEGATES, BenchmarkLevel.MAPPED])
