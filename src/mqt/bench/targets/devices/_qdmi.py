@@ -15,14 +15,14 @@ from itertools import permutations
 from math import pi
 from typing import TYPE_CHECKING, Literal
 
-from ._snapshot import Operation, Placement, Snapshot, device_instruction, target_from_snapshot
+from ..gatesets._gates import FIXED_RX, target_instruction
+from ._snapshot import Operation, Placement, Snapshot, target_from_snapshot
 
 if TYPE_CHECKING:
     from mqt.core.qdmi import Device
     from qiskit.transpiler import Target
 
 _ALIASES = {"prx": "r", "xx": "rxx", "zz": "rzz", "cnot": "cx", "i": "id"}
-_FIXED_RX = {"rxpi": pi, "rxpidg": -pi, "rxpi2": pi / 2, "rxpi2dg": -pi / 2}
 
 
 def _read_operations(
@@ -36,9 +36,10 @@ def _read_operations(
 ) -> dict[str, Operation]:
     """Share the placements across variants, but read each fixed angle's calibration."""
     name = _ALIASES.get(raw, raw)
-    gate = device_instruction(name)
+    gate = target_instruction(name, {})
     width = op.qubits_num()
-    if width is None or width != gate.num_qubits or op.parameters_num() != len(gate.params):
+    free_params = 0 if name in FIXED_RX else len(gate.params)
+    if width not in (1, 2) or width != gate.num_qubits or op.parameters_num() != free_params:
         msg = f"Unsupported QDMI operation or signature {raw!r}."
         raise ValueError(msg)
 
@@ -76,7 +77,7 @@ def _read_operations(
 
     domain = _parameter_domain(op, vendor, name)
     if domain == "fixed_rx":
-        return {alias: calibrated((angle,)) for alias, angle in _FIXED_RX.items()}
+        return {alias: calibrated((angle,)) for alias, angle in FIXED_RX.items()}
     operation = calibrated()
     if domain == "bounded_rzz":
         operation["angle_bounds"] = [(0, pi / 2)]
@@ -89,7 +90,7 @@ def _parameter_domain(op: Device.Operation, vendor: str, name: str) -> Literal["
 
     domain = getattr(op, "parameter_domain", list)()
     if domain:
-        fixed_rx = len(domain) == len(_FIXED_RX) and all([(angle, angle)] in domain for angle in _FIXED_RX.values())
+        fixed_rx = len(domain) == len(FIXED_RX) and all([(angle, angle)] in domain for angle in FIXED_RX.values())
         bounded_rzz = domain == [[(0, pi / 2)]]
     else:
         # MQT Core 4.2 and older drivers expose these limits only through CUSTOM2.
@@ -103,8 +104,8 @@ def _parameter_domain(op: Device.Operation, vendor: str, name: str) -> Literal["
             alternatives = metadata.get("alternatives")
         fixed_rx = (
             isinstance(alternatives, list)
-            and len(alternatives) == len(_FIXED_RX)
-            and all({"fixed": [angle]} in alternatives for angle in _FIXED_RX.values())
+            and len(alternatives) == len(FIXED_RX)
+            and all({"fixed": [angle]} in alternatives for angle in FIXED_RX.values())
         )
         bounded_rzz = alternatives == [{"bounds": [[0, pi / 2]]}]
     if name == "rx" and fixed_rx:
@@ -174,11 +175,13 @@ def snapshot_device(device: Device, *, provider: Literal["iqm", "braket"] | None
         if raw in {"prx_12", "measure_012"}:
             msg = f"IQM operation {raw!r} uses a third energy level. MQT Bench supports only qubit operations."
             raise ValueError(msg)
-        if raw == "if_else":
-            data["if_else"] = True
-            continue
-        if raw == "barrier":
-            data["barrier"] = True
+        if raw in ("if_else", "barrier"):
+            # IBM and Braket omit both counts for variable-width directives.
+            width = op.qubits_num()
+            if raw in data or width or (width == 0 and op.parameters_num()) or op.sites():
+                msg = f"Unsupported or duplicate QDMI directive {raw!r}."
+                raise ValueError(msg)
+            data[raw] = True
             continue
         variants = _read_operations(op, raw, sites, vendor=vendor, all_to_all=all_to_all, homogeneous=homogeneous)
         if provider == "iqm" and raw == "cz":

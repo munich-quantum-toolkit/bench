@@ -21,7 +21,7 @@ from qiskit.circuit.library import RXGate, RZZGate, SXdgGate, SXGate, XGate
 from qiskit.transpiler import PassManager, Target
 from qiskit.transpiler.passes import BasisTranslator, WrapAngles
 
-from ._gates import GPI2Gate, GPIGate
+from ._gates import FIXED_RX, GPI2Gate, GPIGate
 
 if TYPE_CHECKING:
     from qiskit.dagcircuit import DAGCircuit
@@ -39,11 +39,10 @@ def prepare_target(target: Target, *, native_num_qubits: int | None = None) -> t
     candidates = {
         "gpi": (GPIGate, XGate(), 0.0, 0.0),
         "gpi2": (GPI2Gate, SXGate(), 0.0, pi / 4),
-        "rxpi": (RXGate, XGate(), pi, pi / 2),
-        "rxpidg": (RXGate, XGate(), -pi, -pi / 2),
-        "rxpi2": (RXGate, SXGate(), pi / 2, pi / 4),
-        "rxpi2dg": (RXGate, SXdgGate(), -pi / 2, -pi / 4),
     }
+    for alias, angle in FIXED_RX.items():
+        standard = XGate() if abs(angle) == pi else SXGate() if angle > 0 else SXdgGate()
+        candidates[alias] = (RXGate, standard, angle, angle / 2)
     standard_gates = {}
     for name, (gate_type, standard_gate, angle, phase) in candidates.items():
         if name not in target.operation_names:
@@ -133,8 +132,9 @@ def prepare_target(target: Target, *, native_num_qubits: int | None = None) -> t
 
 def add_fractional_gates(target: Target) -> None:
     """Add fractional gates on Heron's existing sites and couplings."""
-    target.add_instruction(RXGate(Parameter("theta")), deepcopy(target["sx"]))
-    target.add_instruction(RZZGate(Parameter("theta")), deepcopy(target["cz"]), angle_bounds=[(0, pi / 2)])
+    theta = Parameter("theta")
+    target.add_instruction(RXGate(theta), deepcopy(target["sx"]))
+    target.add_instruction(RZZGate(theta), deepcopy(target["cz"]), angle_bounds=[(0, pi / 2)])
 
 
 def configure_fractional_angles(manager: PassManager, target: Target) -> None:

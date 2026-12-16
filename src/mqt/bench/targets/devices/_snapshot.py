@@ -18,16 +18,13 @@ from math import isfinite
 from typing import TYPE_CHECKING, Literal, NotRequired, TypedDict, cast
 
 from qiskit.circuit import Barrier, BreakLoopOp, ContinueLoopOp, IfElseOp, Parameter
-from qiskit.circuit.library.standard_gates import get_standard_gate_name_mapping
 from qiskit.transpiler import CouplingMap, InstructionProperties, QubitProperties, Target
 
 from ..gatesets import add_fractional_gates, get_gateset
-from ..gatesets._gates import custom_gate_factories
+from ..gatesets._gates import target_instruction
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
-
-    from qiskit.circuit import Instruction
 
 
 class Site(TypedDict):
@@ -70,9 +67,9 @@ class Snapshot(TypedDict):
     name: str
     source: dict[str, str | None]
     num_qubits: int
-    sites: list[Site] | None
+    sites: NotRequired[list[Site] | None]
     duration_unit: str | None
-    duration_scale_factor: float | None
+    duration_scale_factor: NotRequired[float | None]
     coupling_map: list[list[int]] | Literal["all-to-all"] | None
     operations: dict[str, Operation]
     if_else: NotRequired[bool]
@@ -80,29 +77,21 @@ class Snapshot(TypedDict):
     virtual_rz: NotRequired[bool]
 
 
-_SECONDS = {"s": 1.0, "ms": 1e-3, "us": 1e-6, "ns": 1e-9, "ps": 1e-12, "fs": 1e-15}
-
-
-@cache
-def _instructions() -> dict[str, Instruction]:
-    return {
-        **get_standard_gate_name_mapping(),
-        **{name: factory() for name, factory in custom_gate_factories().items()},
-    }
-
-
-def device_instruction(name: str) -> Instruction:
-    """Return a fresh instruction for a supported gate-model operation."""
-    instruction = _instructions().get(name)
-    if instruction is None or instruction.num_qubits not in (1, 2):
-        msg = f"Unsupported device operation {name!r}."
-        raise ValueError(msg)
-    return instruction.copy()
+# QDMI uses case-sensitive ASCII symbols for SI units, including "us" for microseconds.
+_SECONDS = {
+    "s": 1.0,
+    "ds": 1e-1,
+    "cs": 1e-2,
+    "das": 1e1,
+    "hs": 1e2,
+    **{f"{prefix}s": 10.0 ** (-3 * i) for i, prefix in enumerate("munpfazyrq", 1)},
+    **{f"{prefix}s": 10.0 ** (3 * i) for i, prefix in enumerate("kMGTPEZYRQ", 1)},
+}
 
 
 def _tick(data: Snapshot) -> float | None:
     unit = data["duration_unit"]
-    scale = data["duration_scale_factor"]
+    scale = data.get("duration_scale_factor")
     return _SECONDS[unit] * (1.0 if scale is None else scale) if unit in _SECONDS else None
 
 
@@ -200,7 +189,7 @@ def target_from_snapshot(data: Snapshot, *, model: Snapshot | None = None) -> Ta
                 raise ValueError(msg)
             seen.add(pair)
     tick = _tick(data)
-    sites = data["sites"]
+    sites = data.get("sites")
     qubit_properties = None
     if sites is not None:
         if [site["index"] for site in sites] != list(range(data["num_qubits"])):
@@ -215,18 +204,15 @@ def target_from_snapshot(data: Snapshot, *, model: Snapshot | None = None) -> Ta
         operations = {**operations, "rz": Operation(duration=None, error=None)}
     parameters: dict[str, Parameter] = {}
     for name, op in operations.items():
-        instruction = device_instruction(name)
-        definition = op
+        definition = model["operations"].get(name) if model is not None else None
+        instruction = target_instruction(name, parameters, (definition or op).get("parameter_names"))
         estimate = None
         order = None
-        if model is not None and name in model["operations"]:
-            definition = model["operations"][name]
+        if model is not None and definition is not None:
             estimate = _properties(definition, _tick(model))
-            # Preserve seeded routing when a provider reorders links or reverses CZ pairs.
+            # Match the catalog order for seeded routing. Keep new placements at the end.
             if "placements" in op or data["coupling_map"] != model["coupling_map"]:
                 order = _uniform_sites(model, instruction.num_qubits)
-        if "parameter_names" in definition:
-            instruction.params = [parameters.setdefault(key, Parameter(key)) for key in definition["parameter_names"]]
         properties = _instruction_properties(data, op, instruction.num_qubits, tick, estimate)
         if order is not None:
             properties = {sites: properties[sites] for sites in order if sites in properties} | properties

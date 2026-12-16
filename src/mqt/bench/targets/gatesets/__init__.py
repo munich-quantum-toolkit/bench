@@ -14,12 +14,11 @@ from __future__ import annotations
 
 from collections.abc import Callable
 
-from qiskit.circuit import BreakLoopOp, ContinueLoopOp, get_control_flow_name_mapping
-from qiskit.circuit.library.standard_gates import get_standard_gate_name_mapping
+from qiskit.circuit import BreakLoopOp, ContinueLoopOp, Parameter, get_control_flow_name_mapping
 from qiskit.transpiler import Target
 
 from ._compilation import add_fractional_gates, configure_fractional_angles
-from ._gates import GPI2Gate, GPIGate, custom_gate_factories
+from ._gates import FIXED_RX, GPI2Gate, GPIGate, target_instruction
 
 __all__ = [
     "GPI2Gate",
@@ -63,7 +62,7 @@ _GATESETS = {
     "ionq_forte": ("rz", "gpi", "gpi2", "rzz", "measure"),
     "iqm": ("r", "cz"),
     "quantinuum": ("rx", "ry", "rz", "rzz"),
-    "rigetti": ("rxpi", "rxpidg", "rxpi2", "rxpi2dg", "rz", "cz", "measure"),
+    "rigetti": (*FIXED_RX, "rz", "cz", "measure"),
 }
 _GatesetFactory = Callable[[], list[str]]
 _CUSTOM_GATESETS: dict[str, _GatesetFactory] = {}
@@ -107,19 +106,10 @@ def get_gateset(gateset_name: str) -> list[str]:
 def get_target_for_gateset(name: str, num_qubits: int) -> Target:
     """Return a native gate-set target without hardware constraints."""
     target = Target(description=name, num_qubits=num_qubits)
-    standard_gates = get_standard_gate_name_mapping()
-    custom_factory = custom_gate_factories()
-    for gate_name in dict.fromkeys([*get_gateset(name), "reset", "delay", "measure"]):
-        if name == "ibm_heron_fractional" and gate_name in {"rx", "rzz"}:
-            continue
-        if gate_name in standard_gates:
-            instruction = standard_gates[gate_name]
-        elif gate_name in custom_factory:
-            instruction = custom_factory[gate_name]()
-        else:
-            msg = f"Gate '{gate_name}' not found in available custom gates."
-            raise ValueError(msg)
-        target.add_instruction(instruction, name=gate_name)
+    parameters: dict[str, Parameter] = {}
+    basis = _IBM if name == "ibm_heron_fractional" else get_gateset(name)
+    for gate_name in dict.fromkeys([*basis, "reset", "delay", "measure"]):
+        target.add_instruction(target_instruction(gate_name, parameters), name=gate_name)
 
     if name == "ibm_heron_fractional":
         add_fractional_gates(target)

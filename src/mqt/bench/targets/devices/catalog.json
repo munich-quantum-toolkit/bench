@@ -6,14 +6,11 @@
         "name": "MQT Bench, Amazon Braket mean calibration, 2026-10-02"
       },
       "num_qubits": 12,
-      "sites": null,
       "duration_unit": "s",
-      "duration_scale_factor": 1,
       "coupling_map": "all-to-all",
       "operations": {
         "r": {
           "duration": 4.5e-5,
-          "error": null,
           "parameter_names": ["theta", "phi"]
         },
         "rz": {
@@ -22,8 +19,7 @@
           "parameter_names": ["theta"]
         },
         "measure": {
-          "duration": 0.001,
-          "error": null
+          "duration": 0.001
         },
         "rxx": {
           "duration": 0.000335,
@@ -240,9 +236,7 @@
         "name": "MQT Bench"
       },
       "num_qubits": 36,
-      "sites": null,
       "duration_unit": "s",
-      "duration_scale_factor": 1,
       "coupling_map": "all-to-all",
       "operations": {
         "rz": {
@@ -277,34 +271,27 @@
         "device_id": "amazon.braket.ionq.forte-enterprise-1"
       },
       "num_qubits": 36,
-      "sites": null,
       "duration_unit": null,
-      "duration_scale_factor": null,
       "coupling_map": "all-to-all",
       "operations": {
         "gpi": {
           "duration": null,
-          "fidelity": null,
           "parameter_names": ["theta"]
         },
         "gpi2": {
           "duration": null,
-          "fidelity": null,
           "parameter_names": ["theta"]
         },
         "rzz": {
           "duration": null,
-          "fidelity": null,
           "angle_bounds": [[0, 1.5707963267948966]],
           "parameter_names": ["theta"]
         },
         "measure": {
-          "duration": null,
-          "fidelity": null
+          "duration": null
         },
         "rz": {
           "duration": null,
-          "error": null,
           "parameter_names": ["theta"]
         }
       },
@@ -315,9 +302,7 @@
         "name": "MQT Bench"
       },
       "num_qubits": 20,
-      "sites": null,
       "duration_unit": "s",
-      "duration_scale_factor": 1,
       "links": [
         [0, 1],
         [0, 3],
@@ -372,9 +357,7 @@
         "name": "MQT Bench"
       },
       "num_qubits": 5,
-      "sites": null,
       "duration_unit": "s",
-      "duration_scale_factor": 1,
       "links": [
         [0, 2],
         [1, 2],
@@ -403,9 +386,7 @@
         "name": "MQT Bench"
       },
       "num_qubits": 54,
-      "sites": null,
       "duration_unit": "s",
-      "duration_scale_factor": 1,
       "links": [
         [0, 1],
         [0, 4],
@@ -521,23 +502,18 @@
         "device_id": "iqm.sirius"
       },
       "num_qubits": 16,
-      "sites": null,
       "duration_unit": null,
-      "duration_scale_factor": null,
       "coupling_map": "all-to-all",
       "operations": {
         "r": {
           "duration": null,
-          "fidelity": null,
           "parameter_names": ["theta", "phi"]
         },
         "cz": {
-          "duration": null,
-          "fidelity": null
+          "duration": null
         },
         "measure": {
-          "duration": null,
-          "fidelity": null
+          "duration": null
         }
       }
     },
@@ -546,9 +522,7 @@
         "name": "MQT Bench"
       },
       "num_qubits": 56,
-      "sites": null,
       "duration_unit": null,
-      "duration_scale_factor": null,
       "coupling_map": "all-to-all",
       "operations": {
         "rx": {
@@ -583,40 +557,31 @@
         "name": "MQT Bench"
       },
       "num_qubits": 108,
-      "sites": null,
       "duration_unit": "s",
-      "duration_scale_factor": 1,
       "grid": [12, 9],
       "sort_couplings": true,
       "operations": {
         "rxpi": {
-          "duration": null,
-          "error": null
+          "duration": null
         },
         "rxpidg": {
-          "duration": null,
-          "error": null
+          "duration": null
         },
         "rxpi2": {
-          "duration": null,
-          "error": null
+          "duration": null
         },
         "rxpi2dg": {
-          "duration": null,
-          "error": null
+          "duration": null
         },
         "rz": {
           "duration": null,
-          "error": null,
           "parameter_names": ["theta"]
         },
         "measure": {
-          "duration": null,
-          "error": null
+          "duration": null
         },
         "cz": {
-          "duration": null,
-          "error": null
+          "duration": null
         }
       }
     }

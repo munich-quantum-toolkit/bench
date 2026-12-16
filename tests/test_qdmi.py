@@ -26,7 +26,11 @@ from mqt.bench import BenchmarkLevel, get_benchmark
 from mqt.bench.synthetic import generate_routing_benchmark
 from mqt.bench.targets import get_device, get_target_for_qdmi
 from mqt.bench.targets.devices._qdmi import snapshot_device  # ruff:ignore[import-private-name]
-from mqt.bench.targets.devices._snapshot import provider_snapshot, target_from_snapshot  # ruff:ignore[import-private-name]
+from mqt.bench.targets.devices._snapshot import (  # ruff:ignore[import-private-name]
+    catalog,
+    provider_snapshot,
+    target_from_snapshot,
+)
 
 
 @pytest.mark.parametrize(
@@ -50,7 +54,7 @@ def test_qdmi_mapping(device_id: str) -> None:
     )
 
 
-def _operation(name: str, width: int, parameters: int) -> Mock:
+def _operation(name: str, width: int | None, parameters: int) -> Mock:
     op = Mock(spec=Device.Operation)
     op.name.return_value = name
     op.qubits_num.return_value = width
@@ -85,12 +89,13 @@ def _device(device_id: str, *ops: Mock, width: int = 2) -> Mock:
     return device
 
 
-@pytest.mark.parametrize(("scale", "tick"), [(0.001, 1e-9), (None, 1e-6)])
-def test_iqm_snapshot(scale: float | None, tick: float) -> None:
+@pytest.mark.parametrize(("unit", "scale", "tick"), [("us", 0.001, 1e-9), ("as", None, 1e-18), ("Ms", None, 1e6)])
+def test_iqm_snapshot(unit: str, scale: float | None, tick: float) -> None:
     """Preserve site labels, time scales, direction and missing calibration through JSON."""
     rotation = _operation("prx", 1, 2)
     cz = _operation("cz", 2, 0)
     device = _device("iqm.garnet", rotation, cz)
+    device.duration_unit.return_value = unit
     device.duration_scale_factor.return_value = scale
     first, second = device.sites()
     device.query_custom_property.side_effect = lambda prop, _: (
@@ -114,11 +119,13 @@ def test_iqm_snapshot(scale: float | None, tick: float) -> None:
     assert model["r"][1,].error is None
     assert set(model["cz"]) == {(1, 0), (0, 1)}
     assert data["operations"]["cz"]["placements"][0]["duration"] is None
-    assert model["cz"][1, 0].duration == pytest.approx(200 * tick)
+    assert model["cz"][1, 0].duration == pytest.approx(200 * tick, abs=0)
     assert model["cz"][1, 0].error == pytest.approx(0.003)
 
     device.id = "custom.qpu"
-    assert set(get_target_for_qdmi(device)["cz"]) == {(1, 0)}
+    custom = get_target_for_qdmi(device)
+    assert set(custom["cz"]) == {(1, 0)}
+    assert set(custom.operation_from_name("r").params).isdisjoint(model.operation_from_name("r").params)
     assert get_target_for_qdmi(device, provider="iqm")["cz"][0, 1].error == pytest.approx(0.003)
     source = snapshot_device(device, provider="iqm")["source"]
     assert source["device_id"] == "custom.qpu"
@@ -128,7 +135,9 @@ def test_iqm_snapshot(scale: float | None, tick: float) -> None:
 def test_ibm_capabilities() -> None:
     """Keep control flow and require the fractional RZZ angle limits."""
     zz = _operation("rzz", 2, 1)
-    device = _device("ibm.default", zz, _operation("if_else", 0, 0))
+    control = _operation("if_else", None, 0)
+    control.parameters_num.side_effect = RuntimeError("Parameter count unavailable")
+    device = _device("ibm.default", zz, control)
     device.is_fully_connected.return_value = True
     zz.sites.return_value = device.sites()
     with pytest.raises(ValueError, match="parameter domain"):
@@ -234,6 +243,19 @@ def test_braket_rigetti(*, standard: bool) -> None:
     assert model["rxpi"][0,].error is None
 
 
+def test_fixed_rx() -> None:
+    """A named rotation fixes the angle without taking a parameter."""
+    rx = _operation("rxpi", 1, 0)
+    rx.is_applicable_everywhere.return_value = True
+    device = _device("custom.qpu", rx)
+    target = get_target_for_qdmi(device)
+    assert target.instruction_supported("rxpi", (0,), parameters=[pi])
+    assert not target.instruction_supported("rxpi", (0,), parameters=[0.1])
+    rx.parameters_num.return_value = 1
+    with pytest.raises(ValueError, match="signature"):
+        get_target_for_qdmi(device)
+
+
 def test_unsupported_qdmi_data() -> None:
     """Do not infer missing placements, guess units or drop unknown operations."""
     cz = _operation("cz", 2, 0)
@@ -259,9 +281,14 @@ def test_unsupported_qdmi_data() -> None:
     cz.fidelity.return_value = 1.01
     with pytest.raises(ValueError, match="fidelity"):
         get_target_for_qdmi(device)
+    cz.fidelity.return_value = None
+    control = _operation("if_else", 0, 0)
     for operations, reason in (
         ([cz, cz], "Duplicate"),
         ([_operation("rz", 1, 0)], "signature"),
+        ([cz, _operation("barrier", 0, 1)], "directive"),
+        ([cz, _operation("if_else", 1, 0)], "directive"),
+        ([cz, control, control], "directive"),
         ([], "no supported operations"),
         ([_operation("move", 2, 0)], "move"),
     ):
@@ -328,22 +355,23 @@ def test_iqm_refresh(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     cz.fidelity.side_effect = lambda sites, _: 0.99 if sites else None
     device.operations.return_value = [cz, *(op for op in local.operations() if op.name() != "cz")]
     name = "iqm_crystal_20"
-    catalog = get_device(name)
+    baseline = get_device(name)
     data = json.loads(capture(name, "iqm.garnet"))
     assert "if_else" not in data
     assert data["operations"]["cz"]["placements"][0]["duration"] is None
     reports[name] = data
     target = get_device(name)
     assert "if_else" in target.operation_names
-    assert target["cz"][0, 1].duration == catalog["cz"][0, 1].duration
+    assert target["cz"][0, 1].duration == baseline["cz"][0, 1].duration
     assert target["cz"][0, 1].error == pytest.approx(0.01)
-    assert generate_routing_benchmark(target, 10, seed=42) == generate_routing_benchmark(catalog, 10, seed=42)
+    circuit, layout = generate_routing_benchmark(baseline, 10, seed=42)
+    assert circuit.count_ops()["cz"] == 60
+    assert generate_routing_benchmark(target, 10, seed=42) == (circuit, layout)
 
     cz.fidelity.side_effect = None
     cz.fidelity.return_value = None
     with pytest.raises(ValueError, match="cz error"):
         capture(name, "iqm.garnet")
-    assert "cz error" in summary.read_text(encoding="utf-8")
     first, second, third = local.sites()[:3]
     cz.sites.return_value = [first, second, second, third]
     with pytest.raises(ValueError, match="Missing cz placements"):
@@ -351,6 +379,10 @@ def test_iqm_refresh(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     device.operations.return_value = [op for op in local.operations() if op.name() != "measure"]
     with pytest.raises(ValueError, match="width and native gates"):
         capture(name, "iqm.garnet")
+    report = summary.read_text(encoding="utf-8")
+    assert "cz error" in report
+    assert "Missing cz placements" in report
+    assert "width and native gates" in report
     device.operations.return_value = local.operations()
     device.name.return_value = f"Model with {token}"
     with pytest.raises(ValueError, match="Refusing to export credentials"):
@@ -366,48 +398,59 @@ def test_braket_refresh(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None
         "amazon.braket.aqt.ibex-q1",
         _operation("prx", 1, 2),
         _operation("xx", 2, 1),
+        _operation("x", 1, 0),
         rz,
         measure,
         width=12,
     )
     zz = _operation("zz", 2, 1)
     zz.parameter_domain.return_value = [[(0.0, pi / 2)]]
-    forte = _device(
-        "amazon.braket.ionq.forte-1", _operation("gpi", 1, 1), _operation("gpi2", 1, 1), zz, measure, width=36
-    )
-    for device in (ibex, forte):
+    forte_ids = {
+        "ionq_forte_36": "amazon.braket.ionq.forte-1",
+        "ionq_forte_enterprise_36": "amazon.braket.ionq.forte-enterprise-1",
+    }
+    devices = {
+        key: _device(key, _operation("gpi", 1, 1), _operation("gpi2", 1, 1), zz, measure, width=36)
+        for key in forte_ids.values()
+    }
+    devices[ibex.id] = ibex
+    for device in devices.values():
         device.query_custom_property.return_value = b"mqt.compiler-target.v1:all-to-all-homogeneous"
     summary = tmp_path / "summary.md"
     output = tmp_path / "snapshots"
     monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(summary))
-    monkeypatch.setattr("mqt.core.qdmi.builtin_driver.open_device", lambda key: ibex if key == ibex.id else forte)
+    monkeypatch.setattr("mqt.core.qdmi.builtin_driver.open_device", devices.__getitem__)
     monkeypatch.setattr("importlib.metadata.version", Mock(return_value="1.0"))
     monkeypatch.setattr("sys.argv", [str(_REFRESH), "braket", str(output)])
-    # Redirect only provider reports. Use the real catalog for the first refresh.
-    get_device("aqt_ibex_12")
+    # Load the real catalog, then read each staged report without caching it.
+    catalog()
+    read_report = provider_snapshot.__wrapped__
     monkeypatch.setattr("mqt.bench.targets.devices._snapshot.files", lambda _: tmp_path)
-    provider_snapshot.cache_clear()
-    try:
-        for name in ("aqt_ibex_12", "ionq_forte_36", "ionq_forte_enterprise_36"):
-            assert all(p.duration == p.error == 0 for p in get_device(name)["rz"].values())
-        refresh = runpy.run_path(str(_REFRESH), run_name="__main__")
-        provider_snapshot.cache_clear()
-        data = provider_snapshot("aqt_ibex_12")
-        assert data is not None
-        assert data["operations"]["rxx"]["duration"] is None
-        circuit = QuantumCircuit(2)
-        circuit.rxx(0.7, 0, 1)
-        target = get_device("aqt_ibex_12")
-        assert target["rz"][0,].error == pytest.approx(0.002)
-        assert circuit.estimate_duration(target, unit="s") == pytest.approx(335e-6)
-        assert get_device("ionq_forte_36").gate_has_angle_bounds("rzz")
-        assert "ionq_forte_36 now restricts RZZ to [0, π/2]" in summary.read_text(encoding="utf-8")
-        # A virtual rotation must not hide a lost provider measurement.
-        rz.fidelity.return_value = None
-        with pytest.raises(ValueError, match="rz error"):
-            refresh["capture"]("aqt_ibex_12", ibex.id)
-        (output / "other.qdmi.json").write_text(json.dumps(data), encoding="utf-8")
-        with pytest.raises(ValueError, match="Expected a snapshot for 'other'"):
-            provider_snapshot("other")
-    finally:
-        provider_snapshot.cache_clear()
+    monkeypatch.setattr("mqt.bench.targets.devices._snapshot.provider_snapshot", read_report)
+    assert set(get_device("aqt_ibex_12").operation_names) == {"r", "rz", "rxx", "measure"}
+    for name in ("aqt_ibex_12", *forte_ids):
+        assert all(p.duration == p.error == 0 for p in get_device(name)["rz"].values())
+
+    refresh = runpy.run_path(str(_REFRESH), run_name="__main__")
+    data = read_report("aqt_ibex_12")
+    assert data is not None
+    assert data["operations"]["rxx"]["duration"] is None
+    circuit = QuantumCircuit(2)
+    circuit.rxx(0.7, 0, 1)
+    target = get_device("aqt_ibex_12")
+    assert "x" in target.operation_names
+    assert target["rz"][0,].error == pytest.approx(0.002)
+    assert circuit.estimate_duration(target, unit="s") == pytest.approx(335e-6)
+    for name, device_id in forte_ids.items():
+        report = read_report(name)
+        assert report is not None
+        assert report["source"]["device_id"] == device_id
+        assert get_device(name).gate_has_angle_bounds("rzz")
+    assert "ionq_forte_36 now restricts RZZ to [0, π/2]" in summary.read_text(encoding="utf-8")
+    # A virtual rotation must not hide a lost provider measurement.
+    rz.fidelity.return_value = None
+    with pytest.raises(ValueError, match="rz error"):
+        refresh["capture"]("aqt_ibex_12", ibex.id)
+    (output / "other.qdmi.json").write_text(json.dumps(data), encoding="utf-8")
+    with pytest.raises(ValueError, match="Expected a snapshot for 'other'"):
+        read_report("other")

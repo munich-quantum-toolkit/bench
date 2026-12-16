@@ -64,6 +64,7 @@ def _validate_refresh(model: Target, expected: Target) -> None:
     """Keep every registered placement, including the links that connect the full device."""
     if model.num_qubits != expected.num_qubits or not set(expected.operation_names) <= set(model.operation_names):
         msg = f"Review the width and native gates for {expected.description} before updating its snapshot."
+        _report(msg)
         raise ValueError(msg)
 
     if "rzz" in expected.operation_names:
@@ -81,6 +82,7 @@ def _validate_refresh(model: Target, expected: Target) -> None:
         before, after = expected[gate], model[gate]
         if not before.keys() <= after.keys():
             msg = f"Missing {gate} placements on {expected.description}."
+            _report(msg)
             raise ValueError(msg)
         for sites, old in before.items():
             new = after[sites]
