@@ -17,6 +17,19 @@ This release removes the attributes for querying the version of the Python
 package, `mqt.bench.__version__` and `mqt.bench.__version_tuple__`. Use
 `importlib.metadata.version("mqt-bench")` to query the installed version.
 
+### Gate set imports
+
+Use `get_gateset("ibm_heron")` from `mqt.bench.targets` in place of
+`get_ibm_heron_gateset()`. All gate set names still work.
+
+Import `GPIGate`, `GPI2Gate`, `add_fractional_gates`, and
+`configure_fractional_angles` from `mqt.bench.targets.gatesets`. The
+`gatesets.ionq` and `gatesets.ibm` modules have been removed.
+
+Python pickles that reference these modules need the previous MQT Bench version
+to load. Before upgrading, use Qiskit's `qpy.dump` to save those circuits.
+`qpy.load` restores GPI and GPI2 as custom gates with equivalent definitions.
+
 ## [2.4.0]
 
 ### Dependencies

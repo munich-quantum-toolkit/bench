@@ -26,9 +26,8 @@ from qiskit.transpiler.passes import OptimizeCliffordT
 
 from .benchmarks import create_circuit
 from .error_correction import get_available_encoding_names, get_transpiler
-from .targets.gatesets import get_target_for_gateset
+from .targets.gatesets import configure_fractional_angles, get_target_for_gateset
 from .targets.gatesets._compilation import prepare_target
-from .targets.gatesets.ibm import configure_fractional_angles
 
 if TYPE_CHECKING:  # pragma: no cover
     from mqt.core.mlir import CompilationOptions

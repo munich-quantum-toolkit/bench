@@ -141,8 +141,9 @@ recover Qiskit's classical bit order when the layout permutes the measurements.
 
 ## Native Gate-Set Support
 
-Use `get_target_for_gateset(name, num_qubits)` to construct a native gate-set
-target for your circuit width. The available sets and their basis gates are:
+Use `get_gateset(name)` to list the basis gates.
+`get_target_for_gateset(name, num_qubits)` builds a target for your circuit
+width. Each gate applies to all qubits or qubit pairs of the required size.
 
 ```{code-cell} ipython3
 :tags: [hide-input]
@@ -154,7 +155,7 @@ for name in get_available_gateset_names():
 
 Gate angles use radians. Rigetti's `rxpi`, `rxpidg`, `rxpi2`, and `rxpi2dg` fix
 RX angles to pi, -pi, pi/2, and -pi/2. Fractional Heron targets accept RZZ
-angles in `[0, pi/2]`; bind symbolic parameters before compilation so Qiskit can
+angles in `[0, pi/2]`. Bind symbolic parameters before compilation so Qiskit can
 fold angles into this interval.
 
 ## Synthetic routing benchmarks

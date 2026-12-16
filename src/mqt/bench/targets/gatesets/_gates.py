@@ -33,26 +33,26 @@
 # limitations under the License.
 
 
-"""Handles the available native gatesets for IonQ."""
+# MQT Bench adapted the IonQ gates to use radians and added native gate definitions.
+
+"""Custom gates and fixed rotations for native targets."""
 
 from __future__ import annotations
 
+from functools import cache
+from math import pi
 from typing import TYPE_CHECKING
 
 import numpy as np
 from qiskit import QuantumCircuit
-from qiskit.circuit import Gate
-
-from ._registry import register_gateset
+from qiskit.circuit import Gate, Parameter
+from qiskit.circuit.library import RXGate
+from qiskit.circuit.library.standard_gates import get_standard_gate_name_mapping
 
 if TYPE_CHECKING:
-    from qiskit.circuit import ParameterExpression
+    from qiskit.circuit import Instruction, ParameterExpression
 
-
-@register_gateset("ionq_forte")
-def get_ionq_forte_gateset() -> list[str]:
-    """Returns the basis gates of the IonQ Forte gateset."""
-    return ["rz", "gpi", "gpi2", "rzz", "measure"]
+FIXED_RX = {"rxpi": pi, "rxpidg": -pi, "rxpi2": pi / 2, "rxpi2dg": -pi / 2}
 
 
 class GPIGate(Gate):
@@ -81,3 +81,29 @@ class GPI2Gate(Gate):
         qc = QuantumCircuit(1)
         qc.r(np.pi / 2, self.params[0], 0)
         self.definition = qc
+
+
+@cache
+def _instructions() -> dict[str, Instruction]:
+    phase = Parameter("alpha")
+    return {
+        **get_standard_gate_name_mapping(),
+        "gpi": GPIGate(phase),
+        "gpi2": GPI2Gate(phase),
+        **{name: RXGate(angle) for name, angle in FIXED_RX.items()},
+    }
+
+
+def target_instruction(
+    name: str, parameters: dict[str, Parameter], parameter_names: list[str] | None = None
+) -> Instruction:
+    """Copy a gate and share named parameters only within this target."""
+    template = _instructions().get(name)
+    if template is None:
+        msg = f"Gate '{name}' not found in available custom gates."
+        raise ValueError(msg)
+    instruction = template.copy()
+    if instruction.params and name not in FIXED_RX:
+        names = parameter_names or [param.name for param in instruction.params]
+        instruction.params = [parameters.setdefault(key, Parameter(key)) for key in names]
+    return instruction

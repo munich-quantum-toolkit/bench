@@ -26,6 +26,9 @@ that minor releases may include breaking changes.
 
 ### Changed
 
+- ♻️ Use `get_gateset()` in place of vendor-specific gate set factories. Import
+  IonQ gates and IBM fractional gate helpers from `mqt.bench.targets.gatesets`
+  ([#1226]) ([**@simon1hofmann**])
 - ⚡ Skip graph construction for QAOA circuits with zero layers ([#1210])
   ([**@simon1hofmann**])
 - ⚡ Speed up circuit generation for repeated quantum walk steps and mirror
@@ -348,6 +351,7 @@ _📚 Refer to the [GitHub Release Notes] for previous changelogs._
 
 <!-- PR links (sorted by PR number in descending order) -->
 
+[#1226]: https://github.com/munich-quantum-toolkit/bench/pull/1226
 [#1220]: https://github.com/munich-quantum-toolkit/bench/pull/1220
 [#1219]: https://github.com/munich-quantum-toolkit/bench/pull/1219
 [#1218]: https://github.com/munich-quantum-toolkit/bench/pull/1218

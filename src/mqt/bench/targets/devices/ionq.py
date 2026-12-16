@@ -14,7 +14,7 @@ from qiskit.circuit import Parameter
 from qiskit.circuit.library import Measure, RZGate, RZZGate
 from qiskit.transpiler import InstructionProperties, Target
 
-from ..gatesets.ionq import GPI2Gate, GPIGate
+from ..gatesets import GPI2Gate, GPIGate
 from ._registry import register_device
 
 
