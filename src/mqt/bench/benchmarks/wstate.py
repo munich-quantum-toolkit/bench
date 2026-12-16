@@ -13,7 +13,7 @@ from __future__ import annotations
 import numpy as np
 from qiskit.circuit import QuantumCircuit, QuantumRegister
 
-from ._registry import register_benchmark
+from ._registry import record_reference, register_benchmark
 
 
 @register_benchmark("wstate", description="W-State")
@@ -45,4 +45,5 @@ def create_circuit(num_qubits: int) -> QuantumCircuit:
 
     qc.measure_all()
 
+    record_reference(qc, "wstate")
     return qc

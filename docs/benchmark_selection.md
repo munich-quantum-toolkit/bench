@@ -4,6 +4,7 @@ kernelspec:
   name: python3
 mystnb:
   number_source_lines: true
+  execution_in_temp: true
 ---
 
 # Supported Benchmark Algorithms
@@ -27,6 +28,40 @@ for name, description in sorted(get_benchmark_catalog().items()):
     rows.append(f"| {{func}}`{name} <{factory}>` | {description or name} |")
 Markdown("\n".join(rows))
 ```
+
+## Ideal measurement results
+
+Use `get_reference_spec(circuit)` to check noise-free outcomes for `ghz`,
+`wstate`, `bv`, `dj`, `qpeexact` and `grover`. Pass the generated circuit so the
+reference uses the same oracle and phase, even with `seed=None`.
+
+```{code-cell} ipython3
+import json
+from pathlib import Path
+from mqt.bench import BenchmarkLevel, get_benchmark
+from mqt.bench.reference import get_reference_spec
+
+circuit = get_benchmark("grover", BenchmarkLevel.INDEP, 4)
+reference = get_reference_spec(circuit)
+print(reference.probability("1111"))
+path = Path("grover_indep_4_reference.json")
+path.write_text(json.dumps(reference.to_dict(), indent=2), encoding="utf-8")
+print(path.read_text(encoding="utf-8"))
+```
+
+Use Qiskit count strings, with classical bit zero on the right. The reference
+uses the measured width even when mapping adds physical qubits. Its JSON
+description uses one of three distributions.
+
+- `sparse` lists the nonzero probabilities in `entries`.
+- `wstate` assigns probability `1 / num_bits` to each string with one set bit.
+- `grover` lists the marked outcome in `entries`. Each other string starting
+  with the flag bit `1` has probability `unmarked_probability`. Strings starting
+  with `0` have probability zero.
+
+The reference describes the original algorithm. Request it before editing the
+circuit. Mirror circuits and error-correcting encodings have different outputs
+and do not provide this reference.
 
 ## Arithmetic results
 

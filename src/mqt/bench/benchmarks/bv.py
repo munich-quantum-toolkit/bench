@@ -12,7 +12,7 @@ from __future__ import annotations
 
 from qiskit.circuit import QuantumCircuit
 
-from ._registry import register_benchmark
+from ._registry import record_reference, register_benchmark
 
 
 @register_benchmark("bv", description="Bernstein-Vazirani")
@@ -32,12 +32,10 @@ def create_circuit(num_qubits: int, dynamic: bool = False, hidden_string: str | 
         msg = "num_qubits must be at least 2 for Bernstein-Vazirani."
         raise ValueError(msg)
 
-    # Generate a default hidden string if not provided
     if hidden_string is None:
-        hidden_string = "".join([str(i % 2) for i in range(num_qubits - 1)])
+        hidden_string = ("01" * (num_qubits // 2))[: num_qubits - 1]
 
-    # Ensure the hidden string matches the number of input qubits (excluding the flag qubit)
-    if len(hidden_string) != num_qubits - 1 or not set(hidden_string).issubset({"0", "1"}):
+    if not isinstance(hidden_string, str) or len(hidden_string) != num_qubits - 1 or set(hidden_string) - {"0", "1"}:
         msg = "hidden_string must be a binary string of length num_qubits - 1."
         raise ValueError(msg)
 
@@ -86,4 +84,5 @@ def create_circuit(num_qubits: int, dynamic: bool = False, hidden_string: str | 
             circuit.measure(i, i - 1)
     circuit.name = "bv"
 
+    record_reference(circuit, "exact", outcome=hidden_string[::-1])
     return circuit

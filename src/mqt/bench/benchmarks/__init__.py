@@ -82,6 +82,8 @@ def register_benchmark(benchmark_name: str, description: str = "") -> Callable[[
 
     The description appears in the benchmark catalogue. MQT Bench copies the
     result of each custom factory call so the factory can reuse a cached circuit.
+    The copy omits any ideal reference inherited from a built-in benchmark
+    because the factory can change the measurement outcomes.
 
     Raises:
         ValueError: If a built-in or custom factory already uses the name.
@@ -137,4 +139,10 @@ def create_circuit(benchmark_name: str, circuit_size: int, /, *args: Any, **kwar
             kwargs.pop("seed")
     circuit = factory(circuit_size, *args, **kwargs)
     # Built-in factories create a fresh circuit on each call.
-    return circuit if benchmark_name in _DISCOVERED_BENCHMARKS else circuit.copy()
+    if benchmark_name in _DISCOVERED_BENCHMARKS:
+        return circuit
+    custom = circuit.copy()
+    generation = custom.metadata.get("mqt_bench_generation")
+    if isinstance(generation, dict):
+        generation.pop("reference", None)
+    return custom
