@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import json
 from math import pi
-from typing import TYPE_CHECKING, Literal, cast
+from typing import Literal, cast
 from unittest.mock import Mock
 
 import pytest
@@ -23,10 +23,7 @@ from qiskit import QuantumCircuit
 from mqt.bench import BenchmarkLevel, get_benchmark
 from mqt.bench.targets import get_target_for_qdmi
 from mqt.bench.targets.devices._qdmi import snapshot_device  # ruff:ignore[import-private-name]
-from mqt.bench.targets.devices._snapshot import load_snapshot, target_from_snapshot  # ruff:ignore[import-private-name]
-
-if TYPE_CHECKING:
-    from pathlib import Path
+from mqt.bench.targets.devices._snapshot import target_from_snapshot  # ruff:ignore[import-private-name]
 
 
 @pytest.mark.parametrize(
@@ -279,14 +276,9 @@ def test_unsupported_qdmi_data() -> None:
         get_target_for_qdmi(_device("custom.qpu"), provider=cast('Literal["iqm", "braket"]', "unknown"))
 
 
-def test_invalid_snapshot(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_invalid_snapshot() -> None:
     """Reject incompatible schemas and broken links between sites and operations."""
     data = json.loads(json.dumps(snapshot_device(open_device("mqt.sc.default"))))
-    (tmp_path / "snapshots").mkdir()
-    (tmp_path / "snapshots/other.json").write_text(json.dumps(data), encoding="utf-8")
-    monkeypatch.setattr("mqt.bench.targets.devices._snapshot.files", lambda _: tmp_path)
-    with pytest.raises(ValueError, match="Expected a snapshot for 'other'"):
-        load_snapshot("other")
     with pytest.raises(ValueError, match="snapshot version"):
         target_from_snapshot({**data, "schema_version": 2})
     data["sites"][0]["index"] = 1

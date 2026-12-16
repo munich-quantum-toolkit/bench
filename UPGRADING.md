@@ -17,6 +17,13 @@ This release removes the attributes for querying the version of the Python
 package, `mqt.bench.__version__` and `mqt.bench.__version_tuple__`. Use
 `importlib.metadata.version("mqt-bench")` to query the installed version.
 
+### Device imports
+
+If you imported a factory from a vendor module under
+`mqt.bench.targets.devices`, use `get_device` from `mqt.bench.targets`. For
+example, replace `get_ibm_heron_156()` with `get_device("ibm_heron_156")`. All
+existing device names still work.
+
 ## [2.4.0]
 
 ### Dependencies

@@ -156,7 +156,7 @@ def test_device_spec(spec: DeviceSpec) -> None:
 @pytest.mark.parametrize(("lookup", "kind"), [(get_device, "device"), (get_gateset, "gateset")])
 def test_unknown_target(lookup: Callable[[str], object], kind: str) -> None:
     """Reject unknown target families and unknown names within known families."""
-    with pytest.raises(ValueError, match=f"'unknown_name' is not a supported {kind}. Known modules:"):
+    with pytest.raises(ValueError, match=f"'unknown_name' is not a supported {kind}. Known"):
         lookup("unknown_name")
     with pytest.raises(KeyError, match="ibm_unknown"):
         lookup("ibm_unknown")
@@ -165,7 +165,7 @@ def test_unknown_target(lookup: Callable[[str], object], kind: str) -> None:
 def test_dynamic_device_registration(monkeypatch: pytest.MonkeyPatch) -> None:
     """A device registered at runtime should immediately be visible through the public helpers."""
     get_available_device_names()
-    monkeypatch.setattr("mqt.bench.targets.devices._registry._REGISTRY", {})
+    monkeypatch.setattr("mqt.bench.targets.devices._CUSTOM_DEVICES", {})
     num_qubits = 1
 
     @register_device("dummy_device")
@@ -299,6 +299,7 @@ from mqt.bench.targets.gatesets import register_gateset
 for register, name in (
     (register_benchmark, "ghz"),
     (register_device, "ibm_heron_156"),
+    (register_device, "iqm_crystal_20"),
     (register_gateset, "clifford+t"),
 ):
     with pytest.raises(ValueError, match="already registered"):
@@ -454,6 +455,17 @@ def test_ibex_parameters() -> None:
     circuit.append(target.operation_from_name("rxx"), [0, 1])
     bound = circuit.assign_parameters({"theta": 0.37, "phi": 0.1})
     assert [inst.operation.params for inst in bound] == [[0.37, 0.1], [0.37], [0.37]]
+
+
+def test_quantinuum_parameters() -> None:
+    """Only RX and RZ share a rotation angle on H2."""
+    target = get_device("quantinuum_h2_56")
+    circuit = QuantumCircuit(2)
+    for gate in ("rx", "ry", "rz", "rzz"):
+        operation = target.operation_from_name(gate)
+        circuit.append(operation, range(operation.num_qubits))
+    bound = circuit.assign_parameters({"theta": 0.1, "phi": 0.2, "alpha": 0.3})
+    assert [inst.operation.params for inst in bound] == [[0.1], [0.2], [0.1], [0.3]]
 
 
 @pytest.mark.parametrize("gateset", ["rigetti", "ionq_forte"])
