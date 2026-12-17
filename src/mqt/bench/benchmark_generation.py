@@ -255,13 +255,15 @@ def _compile_qiskit(
     try:
         result = pm.run(circuit)
     except TranspilerError:
-        # A two-qubit optimization can recombine split RZZ gates and require RZ on an unsupported site.
-        if not (
+        # Optimization can cycle on fixed rotations or move RZZ corrections to unsupported sites.
+        restricted_rzz = (
             mapped
-            and opt_level >= 2
             and compilation_target.gate_has_angle_bounds("rzz")
-            and "rz" in compilation_target.get_non_global_operation_names(strict_direction=True)
-        ):
+            and not {"x", "sx", "rz"}.isdisjoint(
+                compilation_target.get_non_global_operation_names(strict_direction=True)
+            )
+        )
+        if opt_level < 2 or (lowering is None and not restricted_rzz):
             raise
         pm.optimization = None
         result = pm.run(circuit)

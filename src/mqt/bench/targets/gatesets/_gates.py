@@ -43,7 +43,7 @@ from functools import cache
 from math import pi
 from typing import TYPE_CHECKING
 
-from qiskit.circuit import Gate, Parameter
+from qiskit.circuit import Gate, Parameter, QuantumCircuit
 from qiskit.circuit.library import RXGate
 from qiskit.circuit.library.standard_gates import get_standard_gate_name_mapping
 
@@ -51,6 +51,14 @@ if TYPE_CHECKING:
     from qiskit.circuit import Instruction, ParameterExpression
 
 FIXED_RX = {"rxpi": pi, "rxpidg": -pi, "rxpi2": pi / 2, "rxpi2dg": -pi / 2}
+
+
+def gate_alias(name: str, gate: Gate) -> Gate:
+    """Wrap a standard gate so Qiskit preserves the target's name through QPY."""
+    alias = Gate(name, gate.num_qubits, gate.params)
+    alias.definition = QuantumCircuit(gate.num_qubits)
+    alias.definition.append(gate, range(gate.num_qubits))
+    return alias
 
 
 class _NativeGate(Gate):

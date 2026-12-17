@@ -21,7 +21,7 @@ from qiskit.circuit.library import RXGate, RZZGate, SXdgGate, SXGate, XGate
 from qiskit.transpiler import InstructionProperties, PassManager, Target
 from qiskit.transpiler.passes import BasisTranslator, WrapAngles
 
-from ._gates import FIXED_RX, GPI2Gate, GPIGate
+from ._gates import FIXED_RX, GPI2Gate, GPIGate, gate_alias
 
 if TYPE_CHECKING:
     from qiskit.dagcircuit import DAGCircuit
@@ -149,9 +149,7 @@ def prepare_target(target: Target, *, native_num_qubits: int | None = None) -> t
         if name in {"gpi", "gpi2"}:
             gate = GPIGate(angle) if name == "gpi" else GPI2Gate(angle)
         else:
-            gate = Gate(name, 1, [angle])
-            gate.definition = QuantumCircuit(1)
-            gate.definition.rx(angle, 0)
+            gate = gate_alias(name, target.operation_from_name(name))
         rule = QuantumCircuit(1, global_phase=phase)
         rule.append(gate, [0])
         library.add_equivalence(standard_gate, rule)

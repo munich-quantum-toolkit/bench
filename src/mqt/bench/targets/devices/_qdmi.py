@@ -50,6 +50,9 @@ def _native_target(target: Target, *, symmetric_cz: bool, virtual_rz: bool) -> T
                 msg = f"Unsupported fixed RX angle {angle}."
                 raise ValueError(msg)
             alias = _RX_NAMES[angle]
+            if alias in target.operation_names:
+                msg = f"Fixed RX alias {alias!r} conflicts with an existing device instruction."
+                raise ValueError(msg)
         elif name == "cz" and symmetric_cz and None not in properties:
             properties = dict(properties)
             add_reverse_cz(properties)
