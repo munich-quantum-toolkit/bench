@@ -265,8 +265,8 @@ MQT Bench checks angle restrictions and preserves directed connections. It
 recognizes the packaged device IDs for direct IQM and Amazon Braket. For a
 custom ID, pass `provider="iqm"` to treat direct IQM CZ gates as symmetric or
 `provider="braket"` to apply the virtual Z convention to IBEX and Forte. Braket
-Forte devices must report the ZZ angle limits `[0, pi/2]`. A shared ID prefix
-alone does not select a provider.
+Forte devices must report the ZZ angle limits `[0, pi/2]`. MQT Bench does not
+infer the provider from an ID prefix or a gate set.
 
 The adapter rejects IQM `prx_12` and `measure_012` because they use a third
 energy level. For Sirius gate counts, use the logical model above.
