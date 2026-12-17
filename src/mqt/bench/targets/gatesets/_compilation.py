@@ -162,12 +162,18 @@ def configure_fractional_angles(manager: PassManager, target: Target) -> None:
     ):
         return
 
+    def supports_rz_pi(site: int) -> bool:
+        return target.instruction_supported("rz", (site,), parameters=[pi])
+
     def flips(qubits: list[int]) -> list[tuple[Gate, int]]:
         # Conjugating either endpoint reverses the sign. Prefer X over two SX gates.
-        for gate, count in ((XGate(), 1), (SXGate(), 2)):
-            for index, site in enumerate(qubits):
-                if target.instruction_supported(gate.name, (site,)):
-                    return [(gate, index)] * count
+        for index, site in enumerate(qubits):
+            if target.instruction_supported("x", (site,)):
+                return [(XGate(), index)]
+        # Qiskit needs a local rotation basis to lower the inverse SX pair in a mirror.
+        for index, site in enumerate(qubits):
+            if target.instruction_supported("sx", (site,)) and supports_rz_pi(site):
+                return [(SXGate(), index)] * 2
         return []
 
     def fold(angles: list[float], qubits: list[int]) -> DAGCircuit:
@@ -176,9 +182,7 @@ def configure_fractional_angles(manager: PassManager, target: Target) -> None:
         folded = remainder(angle, pi)
         turns = round((angle - folded) / pi)
         corrections = flips(qubits) if folded < 0 else []
-        if (folded < 0 and not corrections) or (
-            turns % 2 and not all(target.instruction_supported("rz", (site,), parameters=[pi]) for site in qubits)
-        ):
+        if (folded < 0 and not corrections) or (turns % 2 and not all(supports_rz_pi(site) for site in qubits)):
             # Without local corrections, split the positive angle into native rotations.
             # Adding 2*pi to an RZZ angle changes its global phase by pi.
             circuit = QuantumCircuit(2, global_phase=pi if angle < 0 else 0)

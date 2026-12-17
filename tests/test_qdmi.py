@@ -104,13 +104,22 @@ def test_forte(monkeypatch: pytest.MonkeyPatch) -> None:
     assert set(circuit.count_ops()) <= {"gpi", "gpi2", "rzz", "rz", "measure", "barrier"}
 
 
-def test_partial_virtual_rz(monkeypatch: pytest.MonkeyPatch) -> None:
+@pytest.mark.parametrize("mirror", [False, True])
+def test_partial_virtual_rz(monkeypatch: pytest.MonkeyPatch, *, mirror: bool) -> None:
     """IBEX gets zero-cost virtual rotations only at the advertised sites."""
     operation = CompilerTarget.OperationCapability
-    device = _device(monkeypatch, operation("prx", 1, 2), operation("xx", 2, 1), operation("rz", 1, 1, [[1]]))
+    device = _device(
+        monkeypatch, operation("prx", 1, 2), operation("xx", 2, 1, [[0, 1], [1, 0]]), operation("rz", 1, 1, [[1]])
+    )
     target = get_target_for_qdmi(device, provider="braket")
     assert set(target["rz"]) == {(1,)}
     assert target["rz"][1,].duration == target["rz"][1,].error == 0
+    result = get_benchmark("qft", BenchmarkLevel.MAPPED, 2, target=target, opt_level=0, generate_mirror_circuit=mirror)
+    assert all(item.qubits == (result.qubits[1],) for item in result.data if item.name == "rz")
+    expected = get_benchmark("qft", BenchmarkLevel.ALG, 2, generate_mirror_circuit=mirror)
+    result.remove_final_measurements()
+    expected.remove_final_measurements()
+    assert Operator.from_circuit(result) == Operator(expected)
 
 
 def test_rigetti(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -130,8 +139,11 @@ def test_rigetti(monkeypatch: pytest.MonkeyPatch) -> None:
     assert set(circuit.count_ops()) <= set(target.operation_names) | {"barrier"}
 
 
-@pytest.mark.parametrize(("gates", "angle"), [(("sx", "rz"), -0.2), (("rz",), -0.2), (("sx",), 2.5)])
-def test_bounded_rzz_without_x(monkeypatch: pytest.MonkeyPatch, gates: tuple[str, ...], angle: float) -> None:
+@pytest.mark.parametrize(("gates", "angle"), [(("sx", "rz"), -0.2), (("rz",), -0.2), (("sx",), 2.5), (("sx",), -0.2)])
+@pytest.mark.parametrize("mirror", [False, True])
+def test_bounded_rzz_without_x(
+    monkeypatch: pytest.MonkeyPatch, gates: tuple[str, ...], angle: float, mirror: bool
+) -> None:
     """Keep RZZ rotations in range even when local correction gates are missing."""
     operation = CompilerTarget.OperationCapability
     device = _device(
@@ -142,9 +154,15 @@ def test_bounded_rzz_without_x(monkeypatch: pytest.MonkeyPatch, gates: tuple[str
     target = get_target_for_qdmi(device)
     circuit = QuantumCircuit(2)
     circuit.rzz(angle, 0, 1)
-    result = get_benchmark(circuit, BenchmarkLevel.MAPPED, target=target)
-    assert all(target.instruction_supported(item.name, parameters=item.operation.params) for item in result.data)
-    assert Operator.from_circuit(result) == Operator(circuit)
+    result = get_benchmark(circuit, BenchmarkLevel.MAPPED, target=target, generate_mirror_circuit=mirror)
+    if mirror:
+        result.remove_final_measurements()
+    assert all(
+        target.instruction_supported(item.name, parameters=item.operation.params)
+        for item in result.data
+        if item.name != "barrier"
+    )
+    assert Operator.from_circuit(result) == Operator(QuantumCircuit(2) if mirror else circuit)
 
 
 def test_missing_braket_domain(monkeypatch: pytest.MonkeyPatch) -> None:

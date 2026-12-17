@@ -50,6 +50,8 @@ that minor releases may include breaking changes.
 
 ### Fixed
 
+- 🐛 Respect qubit-specific gate restrictions when mapping benchmarks with
+  Qiskit ([#1216]) ([**@simon1hofmann**])
 - 🐛 Bind free angles in controlled rotations when generating synthetic routing
   benchmarks ([#1216]) ([**@simon1hofmann**])
 - 🐛 Correct the phases of controlled rotations in amplitude estimation.

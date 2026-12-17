@@ -14,7 +14,8 @@ from importlib.metadata import version
 from typing import TYPE_CHECKING
 
 import mqt.core.mlir as core
-from qiskit.circuit import ControlFlowOp
+
+from .targets._validation import validate_target
 
 if TYPE_CHECKING:
     from qiskit.circuit import QuantumCircuit
@@ -54,26 +55,6 @@ def _target_environment(target: Target, num_qubits: int, *, mapped: bool) -> cor
     return env
 
 
-def _validate_target(circuit: QuantumCircuit, target: Target, *, mapped: bool, sites: list[int] | None = None) -> None:
-    """Check that exported gates satisfy the target, including inside control flow."""
-    sites = list(range(circuit.num_qubits)) if sites is None else sites
-    for item in circuit.data:
-        operation = item.operation
-        if operation.name in {"barrier", "store", "break_loop", "continue_loop"}:
-            continue
-        qubits = tuple(sites[circuit.find_bit(qubit).index] for qubit in item.qubits)
-        if not target.instruction_supported(
-            operation_name=operation.name,
-            qargs=qubits if mapped else None,
-            parameters=operation.params if not isinstance(operation, ControlFlowOp) else None,
-        ):
-            msg = f"MQT Core emitted instruction '{operation.name}' outside the requested target on qubits {qubits}."
-            raise ValueError(msg)
-        if isinstance(operation, ControlFlowOp):
-            for block in operation.blocks:
-                _validate_target(block, target, mapped=mapped, sites=list(qubits))
-
-
 def compile_circuit(
     circuit: QuantumCircuit,
     target: Target | None = None,
@@ -99,7 +80,7 @@ def compile_circuit(
         circuit, target=environment, options=options, ignore_input_layout=True, include_output_layout=not mapped
     )
     if target is not None:
-        _validate_target(result, target, mapped=mapped)
+        validate_target(result, target, mapped=mapped, compiler="MQT Core")
     result.metadata["mqt_bench_compiler"] = {
         "name": "mqt",
         "version": version("mqt-core"),

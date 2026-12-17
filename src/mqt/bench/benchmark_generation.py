@@ -22,10 +22,11 @@ from qiskit import generate_preset_pass_manager
 from qiskit.circuit import CircuitError, ClassicalRegister, Gate, QuantumCircuit, SessionEquivalenceLibrary
 from qiskit.compiler import transpile
 from qiskit.transpiler import Layout, StagedPassManager, Target
-from qiskit.transpiler.passes import OptimizeCliffordT
+from qiskit.transpiler.passes import BasisTranslator, OptimizeCliffordT
 
 from .benchmarks import create_circuit
 from .error_correction import get_available_encoding_names, get_transpiler
+from .targets._validation import validate_target
 from .targets.gatesets import configure_fractional_angles, get_target_for_gateset
 from .targets.gatesets._compilation import prepare_target
 
@@ -387,7 +388,6 @@ def get_benchmark_native_gates(
     if {"h", "t"} <= target.operation_names <= get_target_for_gateset("clifford+t", circuit.num_qubits).operation_names:
         from qiskit.transpiler import PassManager, TransformationPass  # ruff:ignore[import-outside-top-level]
         from qiskit.transpiler.passes import (  # ruff:ignore[import-outside-top-level]
-            BasisTranslator,
             HighLevelSynthesis,
             SynthesizeRZRotations,
         )
@@ -497,7 +497,18 @@ def get_benchmark_mapped(
     if generate_mirror_circuit:
         # The inverse already uses physical wires. Only translate its gates and lower native aliases.
         mirror_pm = StagedPassManager(**{stage: getattr(pm, stage) for stage in ("translation", "post_scheduling")})
-        return _create_mirror_circuit(mapped_circuit, pass_manager=mirror_pm)
+        mapped_circuit = _create_mirror_circuit(mapped_circuit, pass_manager=mirror_pm)
+    if target.get_non_global_operation_names(strict_direction=True):
+        try:
+            validate_target(mapped_circuit, target, mapped=True, compiler="Qiskit")
+        except ValueError:
+            # A multi-qubit decomposition can put a gate on the wrong site. Translate again on the physical wires.
+            properties = {}
+            if mapped_circuit.layout is not None:
+                mapped_circuit.layout.write_into_property_set(properties)
+            translate = BasisTranslator(SessionEquivalenceLibrary, list(target.operation_names), target)
+            mapped_circuit = translate(mapped_circuit, property_set=properties)
+            validate_target(mapped_circuit, target, mapped=True, compiler="Qiskit")
     return mapped_circuit
 
 
