@@ -14,7 +14,7 @@ from copy import copy
 from math import pi
 from typing import TYPE_CHECKING, Literal
 
-from mqt.core.mlir import CompilerTarget
+import mqt.core.mlir as core
 from qiskit.circuit.library import RXGate
 from qiskit.transpiler import InstructionProperties, Target
 
@@ -87,7 +87,7 @@ def get_target_for_qdmi(device: Device, *, provider: Literal["iqm", "braket"] | 
     if provider not in (None, "iqm", "braket"):
         msg = f"Unknown QDMI provider {provider!r}."
         raise ValueError(msg)
-    snapshot = CompilerTarget.from_device(device)
+    snapshot = core.CompilerTarget.from_device(device)
     if snapshot.num_sites != device.qubits_num() or snapshot.max_site_id != snapshot.num_sites - 1:
         msg = "MQT Bench requires one site per qubit numbered from zero."
         raise ValueError(msg)

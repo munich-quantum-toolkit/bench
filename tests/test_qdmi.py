@@ -11,7 +11,6 @@
 from __future__ import annotations
 
 from math import pi
-from types import SimpleNamespace
 from typing import Literal, cast
 from unittest.mock import Mock
 
@@ -55,9 +54,7 @@ def _device(monkeypatch: pytest.MonkeyPatch, *operations: CompilerTarget.Operati
             CompilerTarget.OperationCapability("measure", 1, 0),
         ]),
     )
-    monkeypatch.setattr(
-        "mqt.bench.targets.devices._qdmi.CompilerTarget", SimpleNamespace(from_device=lambda _: snapshot)
-    )
+    monkeypatch.setattr(CompilerTarget, "from_device", staticmethod(lambda _: snapshot))
     device = Mock(spec=Device, id="custom")
     device.qubits_num.return_value = 2
     return device
