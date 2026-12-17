@@ -158,7 +158,7 @@ def test_ibm_capabilities() -> None:
     ],
 )
 def test_braket_ionq(device_id: str, *, standard: bool) -> None:
-    """Keep the Forte frame convention when a manifest renames the Braket device."""
+    """Apply the Forte frame convention only to known or explicitly selected Braket devices."""
     zz = _operation("zz", 2, 1)
     device = _device(device_id, _operation("gpi", 1, 1), _operation("gpi2", 1, 1), zz, _operation("measure", 1, 0))
     device.duration_unit.return_value = device.duration_scale_factor.return_value = None
@@ -175,7 +175,10 @@ def test_braket_ionq(device_id: str, *, standard: bool) -> None:
             "schema": "mqt.operation-parameters.v1",
             "alternatives": [{"bounds": [[0, pi / 2]]}],
         }).encode()
-    model = get_target_for_qdmi(device)
+    provider: Literal["braket"] | None = "braket" if device_id == "custom.qpu" else None
+    if provider:
+        assert "rz" not in get_target_for_qdmi(device).operation_names
+    model = get_target_for_qdmi(device, provider=provider)
     assert set(model["rzz"]) == {(0, 1), (1, 0)}
     assert model.gate_has_angle_bounds("rzz")
     assert model["rz"][0,].duration == model["rz"][0,].error == 0
@@ -183,10 +186,10 @@ def test_braket_ionq(device_id: str, *, standard: bool) -> None:
     assert circuit.count_ops()["rzz"] == 1
     zz.parameter_domain.return_value = []
     zz.query_custom_property.return_value = None
-    if device_id == "custom.qpu":
+    if provider:
         assert get_target_for_qdmi(device).instruction_supported("rzz", (0, 1), parameters=[pi])
     with pytest.raises(ValueError, match="parameter domain"):
-        get_target_for_qdmi(device, provider="braket" if device_id == "custom.qpu" else None)
+        get_target_for_qdmi(device, provider=provider)
 
 
 @pytest.mark.parametrize("device_id", ["amazon.braket.aqt.ibex-q1", "amazon.braket.lab-model"])

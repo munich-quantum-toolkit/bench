@@ -229,15 +229,6 @@ def snapshot_device(device: Device, *, provider: Literal["iqm", "braket"] | None
     if not operations:
         msg = "Device has no supported operations."
         raise ValueError(msg)
-    # Infer a renamed Forte only from its full signature, including the ZZ limits.
-    if (
-        provider is None
-        and all_to_all
-        and operations.keys() == {"gpi", "gpi2", "rzz", "measure"}
-        and operations["rzz"].get("source_name") == "zz"
-        and "angle_bounds" in operations["rzz"]
-    ):
-        provider = "braket"
     if provider == "braket":
         forte = {"gpi", "gpi2", "rzz"} <= operations.keys()
         if forte and "angle_bounds" not in operations["rzz"]:
