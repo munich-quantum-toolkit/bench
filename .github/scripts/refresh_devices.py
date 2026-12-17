@@ -36,6 +36,8 @@ if TYPE_CHECKING:
 
     from qiskit.transpiler import Target
 
+    from mqt.bench.targets.devices._snapshot import Snapshot
+
 _DEVICES = {
     "iqm": {
         "iqm_crystal_20": "iqm.garnet",
@@ -62,14 +64,14 @@ def _report(message: str) -> None:
         print(message)
 
 
-def _validate_refresh(model: Target, expected: Target, *, check_bounds: bool = True) -> None:
+def _validate_refresh(model: Target, expected: Target, *, report: Snapshot | None = None) -> None:
     """Keep every registered placement, including the links that connect the full device."""
     if model.num_qubits != expected.num_qubits or not set(expected.operation_names) <= set(model.operation_names):
         msg = f"Review the width and native gates for {expected.description} before updating its snapshot."
         _report(msg)
         raise ValueError(msg)
 
-    if check_bounds and "rzz" in expected.operation_names:
+    if report is None and "rzz" in expected.operation_names:
         # The adapter accepts only one bounded RZZ domain.
         bounded = model.gate_has_angle_bounds("rzz")
         if bounded != expected.gate_has_angle_bounds("rzz"):
@@ -86,6 +88,16 @@ def _validate_refresh(model: Target, expected: Target, *, check_bounds: bool = T
             msg = f"Missing {gate} placements on {expected.description}."
             _report(msg)
             raise ValueError(msg)
+        operation = report["operations"].get(gate) if report is not None else None
+        if operation and operation.get("symmetric"):
+            # A mirrored link cannot replace a distinct reading for the reverse direction.
+            reported = {tuple(p["sites"]) for p in operation.get("placements", [])}
+            for pair in before.keys() - reported:
+                old, reverse = before[pair], before[pair[::-1]]
+                if old.duration is not None and old.duration != reverse.duration:
+                    lost.add(f"{gate} duration")
+                if old.error is not None and old.error != reverse.error:
+                    lost.add(f"{gate} error")
         for sites, old in before.items():
             new = after[sites]
             if old is None:
@@ -113,7 +125,7 @@ def capture(name: str, provider: Literal["iqm", "braket"]) -> str:
     device_id = _DEVICES[provider][name]
     iqm = provider == "iqm"
     device = open_device(device_id, token=os.environ["IQM_TOKEN"]) if iqm else open_device(device_id)
-    data = snapshot_device(device, provider=provider)
+    data = snapshot_device(device)
     data["name"] = name
     data["source"].update(
         captured_at=datetime.now(UTC).isoformat(timespec="seconds"),
@@ -135,7 +147,7 @@ def capture(name: str, provider: Literal["iqm", "braket"]) -> str:
         _validate_refresh(
             target_from_snapshot({**data, "virtual_rz": False}),
             target_from_snapshot({**previous, "virtual_rz": False}),
-            check_bounds=False,
+            report=data,
         )
     get_benchmark("ghz", BenchmarkLevel.MAPPED, 3, target=model)
     return payload

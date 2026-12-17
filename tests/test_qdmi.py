@@ -417,6 +417,18 @@ def test_iqm_refresh(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     assert circuit.count_ops()["cz"] == 60
     assert generate_routing_benchmark(target, 10, seed=42) == (circuit, layout)
 
+    # A symmetric gate can have different calibrations in each direction.
+    placements = data["operations"]["cz"]["placements"]
+    placements[0]["duration"] = 200
+    placements.append({"sites": placements[0]["sites"][::-1], "duration": 230, "fidelity": 0.96})
+    cz.duration.return_value = 200
+    with pytest.raises(ValueError, match="cz error") as loss:
+        capture(name, "iqm")
+    assert "cz duration" in str(loss.value)
+    cz.sites.return_value.extend(reversed(cz.sites.return_value[:2]))
+    reports[name] = json.loads(capture(name, "iqm"))
+    del cz.sites.return_value[-2:]
+
     # A provider may reorder new links and the placements of a new gate between reports.
     first, second, third, fourth, fifth = local.sites()[:5]
     device.coupling_map.return_value = [

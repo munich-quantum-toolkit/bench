@@ -92,7 +92,6 @@ jobs:
     if: ${{ !cancelled() && (needs.iqm.result == 'success' || needs.braket.result == 'success') }}
     runs-on: ubuntu-latest
     permissions:
-      actions: read
       contents: write
       pull-requests: write
     steps:

@@ -5,6 +5,9 @@ approved provider. Choose `iqm` for Garnet and Emerald or `braket` for AQT IBEX
 Q1, IonQ Forte and IonQ Forte Enterprise. The workflow signs the commit and
 opens a draft PR. A new run returns an existing PR to draft.
 
+The workflow uses `GITHUB_TOKEN` to open or update the PR. A maintainer with
+write access must select **Approve workflows to run** on the PR to start CI.
+
 The other models stay fixed. Cepheus keeps its full 108-site grid even when the
 provider disables individual sites. Sirius uses logical CZ gates that have no
 direct hardware calibration.
@@ -52,8 +55,10 @@ change in device width.
 
 On later refreshes, the tool also compares provider reports after applying each
 provider's device-wide gate values. It reports and rejects the loss of a known
-duration, error or coherence time even if a catalog estimate exists. There is no
-override. Review the diff and run the test suite before merging.
+duration, error or coherence time even if a catalog estimate exists. IQM can
+list a symmetric CZ link in either direction. If the two directions had
+different calibrations, the next report must list both directions. Review the
+diff and run the test suite before merging.
 
 ## Diagnose a failed refresh
 
