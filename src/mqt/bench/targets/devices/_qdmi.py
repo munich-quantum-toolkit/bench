@@ -11,14 +11,13 @@
 from __future__ import annotations
 
 from copy import copy
-from math import pi
 from typing import TYPE_CHECKING, Literal
 
 from qiskit.circuit import Parameter
 from qiskit.circuit.library import RXGate
 from qiskit.transpiler import InstructionProperties, Target
 
-from ..gatesets._compilation import angle_bounds
+from ..gatesets._compilation import RZZ_INTERVAL
 from ..gatesets._gates import FIXED_RX, target_instruction
 
 if TYPE_CHECKING:
@@ -37,7 +36,6 @@ def _native_target(target: Target, *, symmetric_cz: bool, virtual_rz: bool) -> T
     result = Target(
         description=target.description, num_qubits=target.num_qubits, qubit_properties=target.qubit_properties
     )
-    bounds = angle_bounds(target)
     parameters: dict[str, Parameter] = {}
     for name in target.operation_names:
         gate = target.operation_from_name(name)
@@ -65,7 +63,8 @@ def _native_target(target: Target, *, symmetric_cz: bool, virtual_rz: bool) -> T
                     properties[pair[::-1]] = copy(calibration)
         elif name == "rz" and virtual_rz:
             continue
-        result.add_instruction(gate, properties, name=alias, angle_bounds=bounds.get(name))
+        bounds = [RZZ_INTERVAL] if target.gate_has_angle_bounds(name) else None
+        result.add_instruction(gate, properties, name=alias, angle_bounds=bounds)
 
     if virtual_rz:
         # IBEX reports RZ, while Forte can omit this virtual instruction.
@@ -81,7 +80,7 @@ def _native_target(target: Target, *, symmetric_cz: bool, virtual_rz: bool) -> T
         gate = (
             target.operation_from_name("rz") if "rz" in target.operation_names else target_instruction("rz", parameters)
         )
-        result.add_instruction(gate, placements, angle_bounds=bounds.get("rz"))
+        result.add_instruction(gate, placements)
     return result
 
 
@@ -114,12 +113,13 @@ def get_target_for_qdmi(device: Device, *, provider: Literal["iqm", "braket"] | 
     virtual_rz = forte or (braket and {"r", "rxx", "rz"} <= names)
     fractional_ibm = device.id in {"ibm.default", "ibm.aachen", "ibm.berlin"} and "rzz" in names
     if target.has_angle_bounds() or forte or device.id in _FORTE or fractional_ibm:
-        domains = [
-            (op.canonical_name, op.parameter_bounds)
+        # A driver can report the same interval separately for each coupling.
+        domains = {
+            (op.canonical_name, tuple(op.parameter_bounds))
             for op in snapshot.operations
             if op.parameter_bounds or op.canonical_name == "rzz"
-        ]
-        if domains != [("rzz", [(0.0, pi / 2)])]:
+        }
+        if domains != {("rzz", (RZZ_INTERVAL,))}:
             msg = "MQT Bench supports only the RZZ parameter domain [0, pi/2] for bounded rotations."
             raise ValueError(msg)
     fixed_rx = "rx" in names and not target.operation_from_name("rx").is_parameterized()

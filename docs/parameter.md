@@ -87,7 +87,7 @@ For `compiler="mqt"`, use targets with a continuous synthesis basis, such as
 MQT Core output filenames contain `_mqt_`. Circuit metadata and QASM/QPY exports
 record the compiler version and requested options.
 
-[target compilation guide]: https://github.com/munich-quantum-toolkit/core/blob/d81649d311bc003e72bad15f7f91660ea9b1fd0b/docs/mlir/target_compilation.md
+[target compilation guide]: https://github.com/munich-quantum-toolkit/core/blob/112591e807a371ea283915a2440e4d2b1ebb1045/docs/mlir/target_compilation.md
 
 ## QIR output
 
@@ -262,8 +262,10 @@ properties. Drivers that encode restrictions only in custom metadata can produce
 incomplete targets. For Sirius, use the logical model above.
 
 MQT Bench supports Rigetti's fixed RX angles (`±π/2` and `±π`) and RZZ rotations
-restricted to `[0, π/2]`. It rejects other parameter restrictions because Qiskit
-can emit angles outside the device's range.
+restricted to `[0, π/2]`. Bind angles before compiling with Qiskit. If the
+device lacks the single-qubit gates needed to fold an angle into this range, MQT
+Bench splits the rotation into several supported RZZ gates. It rejects other
+parameter restrictions because Qiskit can emit unsupported angles.
 
 MQT Bench uses its native gate definitions for IonQ. Direct IQM CZ links work in
 both directions. On Braket, virtual Z rotations on IBEX and Forte have zero
