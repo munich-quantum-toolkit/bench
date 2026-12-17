@@ -54,6 +54,21 @@ def _angle_bounds(target: Target) -> dict[str, list[tuple[float, float] | None]]
     }
 
 
+def _matches_gpi(operation: object, name: str) -> bool:
+    """Recognize the plain Qiskit gate exported by MQT Core."""
+    if type(operation) is not Gate or len(operation.params) != 1 or not isinstance(operation.params[0], Parameter):
+        return False
+    from mqt.core.plugins.qiskit import native_gate  # ruff:ignore[import-outside-top-level]
+
+    expected = native_gate(name, operation.params[0])
+    # Qiskit compares numeric angles and global phases with a tolerance.
+    return (
+        operation == expected
+        and operation.definition.global_phase == expected.definition.global_phase
+        and operation.definition.data[0].params == expected.definition.data[0].params
+    )
+
+
 def prepare_target(target: Target, *, native_num_qubits: int | None = None) -> tuple[Target, PassManager | None]:
     """Optimize standard gates, then lower to IonQ or Rigetti native names.
 
@@ -78,9 +93,10 @@ def prepare_target(target: Target, *, native_num_qubits: int | None = None) -> t
         ):
             continue
         operation = target.operation_from_name(name)
-        if type(operation) is not gate_type:
-            continue
-        if gate_type is RXGate and operation.params != [angle]:
+        if gate_type is RXGate:
+            if type(operation) is not RXGate or operation.params != [angle]:
+                continue
+        elif type(operation) is not gate_type and not _matches_gpi(operation, name):
             continue
         if target.instruction_supported(operation_name=name, parameters=[angle]):
             standard_gates[name] = (standard_gate, angle, phase)

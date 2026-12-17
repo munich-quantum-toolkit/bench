@@ -46,6 +46,15 @@ def test_qdmi_mapping(device_id: str) -> None:
     )
 
 
+@pytest.mark.parametrize("level", [BenchmarkLevel.NATIVEGATES, BenchmarkLevel.MAPPED])
+def test_open_device_as_target(level: BenchmarkLevel) -> None:
+    """Use a local QDMI device directly and record its ID as the target."""
+    device = open_device("mqt.sc.iqm.garnet")
+    circuit = get_benchmark("ghz", level, 3, target=device)
+    assert circuit.metadata["mqt_bench_generation"]["target"] == device.id
+    assert circuit.num_qubits == (device.qubits_num() if level is BenchmarkLevel.MAPPED else 3)
+
+
 def test_ddsim_target() -> None:
     """Keep variable-width instructions alongside native gate aliases."""
     target = get_target_for_qdmi(open_ddsim_device(3), include_implicit_pairs=True)
@@ -169,6 +178,7 @@ def test_fixed_rx_mirror(monkeypatch: pytest.MonkeyPatch, level: BenchmarkLevel)
     )
     target = get_target_for_qdmi(device)
     circuit = QuantumCircuit(2)
+    circuit.barrier()  # A barrier alone does not make the second qubit active.
     circuit.x(0)
     mirror = get_benchmark(circuit, level, target=target, generate_mirror_circuit=True)
     assert set(mirror.count_ops()) <= set(target.operation_names) | {"barrier"}
@@ -180,16 +190,25 @@ def test_fixed_rx_mirror(monkeypatch: pytest.MonkeyPatch, level: BenchmarkLevel)
     assert Operator.from_circuit(mirror) == Operator(QuantumCircuit(2))
 
 
-@pytest.mark.parametrize(("gates", "angle"), [(("sx", "rz"), -0.2), (("rz",), -0.2), (("sx",), 2.5), (("sx",), -0.2)])
+@pytest.mark.parametrize(
+    ("gates", "angle"),
+    [
+        ({"sx": [], "rz": []}, -0.2),
+        ({"rz": []}, -0.2),
+        ({"sx": []}, 2.5),
+        ({"sx": []}, -0.2),
+        ({"sx": [], "rz": [[0]]}, 1.9),
+    ],
+)
 @pytest.mark.parametrize("mirror", [False, True])
 def test_bounded_rzz_without_x(
-    monkeypatch: pytest.MonkeyPatch, gates: tuple[str, ...], angle: float, mirror: bool
+    monkeypatch: pytest.MonkeyPatch, gates: dict[str, list[list[int]]], angle: float, *, mirror: bool
 ) -> None:
     """Keep RZZ rotations in range even when local correction gates are missing."""
     operation = CompilerTarget.OperationCapability
     device = _device(
         monkeypatch,
-        *(operation(name, 1, int(name == "rz")) for name in gates),
+        *(operation(name, 1, int(name == "rz"), sites) for name, sites in gates.items()),
         operation("rzz", 2, 1, parameter_bounds=[(0, pi / 2)]),
         operation("measure", 1, 0),
     )
@@ -200,7 +219,9 @@ def test_bounded_rzz_without_x(
     if mirror:
         result.remove_final_measurements()
     assert all(
-        target.instruction_supported(item.name, parameters=item.operation.params)
+        target.instruction_supported(
+            item.name, tuple(result.find_bit(qubit).index for qubit in item.qubits), parameters=item.operation.params
+        )
         for item in result.data
         if item.name != "barrier"
     )

@@ -21,17 +21,19 @@ import numpy as np
 from qiskit import generate_preset_pass_manager
 from qiskit.circuit import CircuitError, ClassicalRegister, Gate, QuantumCircuit, SessionEquivalenceLibrary
 from qiskit.compiler import transpile
-from qiskit.transpiler import Layout, Target
+from qiskit.transpiler import Layout, Target, TranspilerError
 from qiskit.transpiler.passes import BasisTranslator, OptimizeCliffordT
 
 from .benchmarks import create_circuit
 from .error_correction import get_available_encoding_names, get_transpiler
+from .targets import get_target_for_qdmi
 from .targets._validation import validate_target
 from .targets.gatesets import configure_fractional_angles, get_target_for_gateset
 from .targets.gatesets._compilation import prepare_target
 
 if TYPE_CHECKING:  # pragma: no cover
     from mqt.core.mlir import CompilationOptions
+    from mqt.core.qdmi import Device
     from qiskit.dagcircuit import DAGCircuit
     from qiskit.transpiler import PassManager
 
@@ -165,7 +167,7 @@ def _create_mirror_circuit(
 
     # Keep optimization from cancelling both halves of the mirror.
     dag = target_qc.to_dag()
-    idle_qubits = set(dag.idle_wires())
+    idle_qubits = set(dag.idle_wires(ignore=["barrier"]))
     active_qubits = [index for index, qubit in enumerate(target_qc.qubits) if qubit not in idle_qubits]
     if target is not None:
         for site in active_qubits:
@@ -250,11 +252,25 @@ def _compile_qiskit(
     configure_fractional_angles(pm, compilation_target)
     if not mirror:
         pm.post_scheduling = lowering
-        return pm.run(circuit)
+    try:
+        result = pm.run(circuit)
+    except TranspilerError:
+        # A two-qubit optimization can recombine split RZZ gates and require RZ on an unsupported site.
+        if not (
+            mapped
+            and opt_level >= 2
+            and compilation_target.gate_has_angle_bounds("rzz")
+            and "rz" in compilation_target.get_non_global_operation_names(strict_direction=True)
+        ):
+            raise
+        pm.optimization = None
+        result = pm.run(circuit)
+    if not mirror:
+        return result
 
     # The mapped inverse already uses physical wires. Only translate its gates.
     result = _create_mirror_circuit(
-        pm.run(circuit), pass_manager=pm.translation if mapped else pm, target=target if mapped else None
+        result, pass_manager=pm.translation if mapped else pm, target=target if mapped else None
     )
     return result if lowering is None else lowering.run(result, property_set=_layout_properties(result))
 
@@ -369,10 +385,15 @@ def get_benchmark_indep(
     return qc_processed
 
 
+def _as_qiskit_target(target: Target | Device) -> Target:
+    """Take one hardware snapshot per compilation with an open QDMI device."""
+    return target if isinstance(target, Target) else get_target_for_qdmi(target)
+
+
 def get_benchmark_native_gates(
     benchmark: str | QuantumCircuit,
     circuit_size: int | None,
-    target: Target,
+    target: Target | Device,
     opt_level: int = 2,
     *,
     compiler: Literal["qiskit", "mqt"] = "qiskit",
@@ -385,7 +406,7 @@ def get_benchmark_native_gates(
     Arguments:
         benchmark: Name of a registered benchmark or a circuit to compile.
         circuit_size: Size of the benchmark to generate. Pass None for a QuantumCircuit.
-        target: Target whose native instructions are used across the circuit's qubits.
+        target: Qiskit target or open QDMI device that supplies the native instructions.
         opt_level: Qiskit optimization level. Ignored by MQT Core.
         compiler: Compiler to use at compilation levels. Choose "qiskit" or "mqt".
         generate_mirror_circuit: Append the inverse and measure the active qubits.
@@ -399,6 +420,7 @@ def get_benchmark_native_gates(
     _validate_compiler(compiler, opt_level, compiler_options)
 
     circuit, generation = _get_circuit(benchmark, circuit_size, random_parameters, **kwargs)
+    target = _as_qiskit_target(target)
 
     if compiler == "mqt":
         return _get_mqt_benchmark(
@@ -468,7 +490,7 @@ def get_benchmark_native_gates(
 def get_benchmark_mapped(
     benchmark: str | QuantumCircuit,
     circuit_size: int | None,
-    target: Target,
+    target: Target | Device,
     opt_level: int = 2,
     *,
     compiler: Literal["qiskit", "mqt"] = "qiskit",
@@ -481,7 +503,7 @@ def get_benchmark_mapped(
     Arguments:
         benchmark: Name of a registered benchmark or a circuit to compile.
         circuit_size: Size of the benchmark to generate. Pass None for a QuantumCircuit.
-        target: Device target that supplies the instructions and physical connectivity.
+        target: Qiskit target or open QDMI device that supplies the instructions and connectivity.
         opt_level: Qiskit optimization level. Ignored by MQT Core.
         compiler: Compiler to use at compilation levels. Choose "qiskit" or "mqt".
         generate_mirror_circuit: Append the inverse and measure the active qubits.
@@ -495,6 +517,7 @@ def get_benchmark_mapped(
     _validate_compiler(compiler, opt_level, compiler_options)
 
     circuit, generation = _get_circuit(benchmark, circuit_size, random_parameters, **kwargs)
+    target = _as_qiskit_target(target)
     if compiler == "mqt":
         return _get_mqt_benchmark(
             circuit,
@@ -530,7 +553,7 @@ def get_benchmark(
     benchmark: str | QuantumCircuit,
     level: BenchmarkLevel,
     circuit_size: int | None = None,
-    target: Target | None = None,
+    target: Target | Device | None = None,
     opt_level: int = 2,
     *,
     compiler: Literal["qiskit", "mqt"] = "qiskit",
@@ -545,7 +568,7 @@ def get_benchmark(
         benchmark: Name of a registered benchmark or a circuit to compile.
         level: Benchmark abstraction level.
         circuit_size: Size of the benchmark to generate. Omit or pass ``None`` for a QuantumCircuit.
-        target: Compilation target. Required at the native and mapped levels.
+        target: Qiskit target or open QDMI device. Required at the native and mapped levels.
         opt_level: Qiskit optimization level. Ignored by MQT Core.
         compiler: Compiler to use at compilation levels. Choose "qiskit" or "mqt".
         encoding: Name of an error-correcting code from `get_available_encoding_names()`, or "" for none.
