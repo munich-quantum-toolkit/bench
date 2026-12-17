@@ -26,10 +26,11 @@ setting its approval variable.
   OIDC trust to this repository's `device-snapshots-braket` environment. Set
   `BRAKET_REDISTRIBUTION` to `approved`.
 
-The selected capture job uses the QDMI provider pinned in the `snapshots`
-dependency group. Only the Braket job can request an OIDC token. The capture job
-passes only the JSON reports to the job that opens the PR. Provider output stays
-out of the workflow log.
+The capture job reads the device properties directly from the QDMI provider
+pinned in the `snapshots` dependency group. It records the raw values before
+MQT Bench builds a Qiskit target. Only the Braket job can request an OIDC token.
+The capture job passes only the JSON reports to the job that opens the PR.
+Provider output stays out of the workflow log.
 
 ## Review a refresh
 

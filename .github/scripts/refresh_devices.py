@@ -15,28 +15,33 @@ import json
 import os
 from datetime import UTC, datetime
 from importlib.metadata import version
+from itertools import permutations
+from math import perm, pi
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from mqt.core.qdmi import CustomProperty
 from mqt.core.qdmi.builtin_driver import open_device
 
 from mqt.bench import BenchmarkLevel, get_benchmark
 from mqt.bench.targets import get_device
 
 # The release tool shares the internal catalog format with the package.
-from mqt.bench.targets.devices._qdmi import snapshot_device  # ruff:ignore[import-private-name]
 from mqt.bench.targets.devices._snapshot import (  # ruff:ignore[import-private-name]
+    Placement,
     load_snapshot,
     provider_snapshot,
     target_from_snapshot,
 )
+from mqt.bench.targets.gatesets._gates import FIXED_RX, target_instruction  # ruff:ignore[import-private-name]
 
 if TYPE_CHECKING:
     from typing import Literal
 
+    from mqt.core.qdmi import Device
     from qiskit.transpiler import Target
 
-    from mqt.bench.targets.devices._snapshot import Snapshot
+    from mqt.bench.targets.devices._snapshot import Operation, Snapshot
 
 _DEVICES = {
     "iqm": {
@@ -49,10 +54,158 @@ _DEVICES = {
         "ionq_forte_enterprise_36": "amazon.braket.ionq.forte-enterprise-1",
     },
 }
+_ALIASES = {"prx": "r", "xx": "rxx", "zz": "rzz", "cnot": "cx", "i": "id"}
 
 
 class CalibrationLossError(ValueError):
     """A refresh would discard a known calibration."""
+
+
+def _bounded_rzz(op: Device.Operation, name: str) -> bool:
+    """Only Forte's ZZ interval is supported among restricted gates."""
+    domain = getattr(op, "parameter_domain", list)()
+    if domain:
+        bounded = domain == [[(0, pi / 2)]]
+    else:
+        # Older drivers describe the same interval in CUSTOM2.
+        raw = op.query_custom_property(CustomProperty.CUSTOM2, bytes)
+        if not raw or b"mqt.operation-parameters" not in raw:
+            return False
+        metadata = json.loads(raw.rstrip(b"\0"))
+        bounded = (
+            isinstance(metadata, dict)
+            and metadata.get("schema") == "mqt.operation-parameters.v1"
+            and metadata.get("alternatives") == [{"bounds": [[0, pi / 2]]}]
+        )
+    if name != "rzz" or not bounded:
+        msg = f"Unsupported parameter domain for {op.name()!r}."
+        raise ValueError(msg)
+    return True
+
+
+def _read_gate(
+    op: Device.Operation, name: str, sites: list[Device.Site], *, all_to_all: bool | None, homogeneous: bool
+) -> Operation:
+    """Read gate defaults and each placement before applying catalog estimates."""
+    gate = target_instruction(name, {})
+    width = op.qubits_num()
+    free_params = 0 if name in FIXED_RX else len(gate.params)
+    if width not in (1, 2) or width != gate.num_qubits or op.parameters_num() != free_params:
+        msg = f"Unsupported QDMI signature for {name!r}."
+        raise ValueError(msg)
+    reported = op.sites()
+    everywhere = getattr(op, "is_applicable_everywhere", lambda: None)()
+    if reported is None:
+        complete = homogeneous if everywhere is None else everywhere
+        if not complete:
+            msg = f"Missing placement information for {name!r}."
+            raise ValueError(msg)
+        locations = permutations(sites, width)
+    else:
+        if not reported or len(reported) % width:
+            msg = f"Incomplete placement for {name!r}."
+            raise ValueError(msg)
+        complete = len(reported) == width * perm(len(sites), width)
+        if everywhere is not None and everywhere != complete:
+            msg = f"Conflicting placement information for {name!r}."
+            raise ValueError(msg)
+        locations = (tuple(reported[i : i + width]) for i in range(0, len(reported), width))
+    if width == 2 and complete and all_to_all is False:
+        msg = f"Global placement for {name!r} requires full connectivity."
+        raise ValueError(msg)
+
+    operation: Operation = {"source_name": op.name(), "duration": op.duration(), "fidelity": op.fidelity()}
+    if _bounded_rzz(op, name):
+        operation["angle_bounds"] = [(0, pi / 2)]
+    # Even globally supported gates can carry site-specific calibrations.
+    placements = [
+        Placement(sites=[s.index() for s in args], duration=op.duration(args), fidelity=op.fidelity(args))
+        for args in locations
+    ]
+    if (
+        reported is not None
+        or (width == 2 and not all_to_all)
+        or any(p["duration"] != operation["duration"] or p["fidelity"] != operation["fidelity"] for p in placements)
+    ):
+        operation["placements"] = placements
+    return operation
+
+
+def _snapshot(device: Device, name: str, *, iqm: bool) -> Snapshot:
+    """Record the approved provider's raw values, including missing measurements."""
+    sites = sorted(device.sites(), key=lambda s: s.index())
+    if not sites or len(sites) != device.qubits_num() or device.zones():
+        msg = "Only devices with one regular site per qubit are supported."
+        raise ValueError(msg)
+    # The legacy marker guarantees both connectivity and operation scope.
+    all_to_all = getattr(device, "is_fully_connected", lambda: None)()
+    homogeneous = False
+    if all_to_all is None:
+        metadata = device.query_custom_property(CustomProperty.CUSTOM2, bytes)
+        homogeneous = (metadata or b"").rstrip(b"\0") == b"mqt.compiler-target.v1:all-to-all-homogeneous"
+        if homogeneous:
+            all_to_all = True
+    edges = device.coupling_map()
+    if edges is not None and all_to_all is not None and all_to_all != (len(edges) == perm(len(sites), 2)):
+        msg = "The coupling map conflicts with the device's connectivity flag."
+        raise ValueError(msg)
+    data: Snapshot = {
+        "schema_version": 1,
+        "name": name,
+        "source": {
+            "device_id": device.id,
+            "name": device.name(),
+            "version": device.version(),
+            "library_version": device.library_version(),
+            "captured_at": datetime.now(UTC).isoformat(timespec="seconds"),
+            "mqt_core": version("mqt-core"),
+            "provider_version": version("iqm-qdmi" if iqm else "amazon-braket-qdmi"),
+        },
+        "num_qubits": len(sites),
+        "sites": [{"index": s.index(), "name": s.name(), "t1": s.t1(), "t2": s.t2()} for s in sites],
+        "duration_unit": device.duration_unit(),
+        "duration_scale_factor": device.duration_scale_factor(),
+        "coupling_map": [[a.index(), b.index()] for a, b in edges]
+        if edges is not None
+        else ("all-to-all" if all_to_all else None),
+        "operations": {},
+    }
+    if iqm:
+        data["source"]["calibration_set_id"] = device.query_custom_property(CustomProperty.CUSTOM1, str)
+    operations = data["operations"]
+    for op in device.operations():
+        raw = op.name()
+        if raw in {"prx_12", "measure_012"}:
+            msg = f"IQM operation {raw!r} uses a third energy level."
+            raise ValueError(msg)
+        if raw in ("if_else", "barrier"):
+            width = op.qubits_num()
+            if (
+                raw in data
+                or width
+                or (width == 0 and op.parameters_num())
+                or op.sites()
+                or getattr(op, "is_applicable_everywhere", lambda: None)() is False
+            ):
+                msg = f"Unsupported or duplicate QDMI directive {raw!r}."
+                raise ValueError(msg)
+            data[raw] = True
+            continue
+        gate = _ALIASES.get(raw, raw)
+        if gate in operations:
+            msg = f"Duplicate QDMI operation {raw!r}."
+            raise ValueError(msg)
+        operations[gate] = _read_gate(op, gate, sites, all_to_all=all_to_all, homogeneous=homogeneous)
+        if iqm and gate == "cz":
+            operations[gate]["symmetric"] = True
+    if not iqm:
+        forte = {"gpi", "gpi2", "rzz"} <= operations.keys()
+        if forte and "angle_bounds" not in operations["rzz"]:
+            msg = f"Missing Forte ZZ parameter domain on {device.id!r}."
+            raise ValueError(msg)
+        if forte or {"r", "rxx", "rz"} <= operations.keys():
+            data["virtual_rz"] = True
+    return data
 
 
 def _report(message: str) -> None:
@@ -72,7 +225,7 @@ def _validate_refresh(model: Target, expected: Target, *, report: Snapshot | Non
         raise ValueError(msg)
 
     if report is None and "rzz" in expected.operation_names:
-        # The adapter accepts only one bounded RZZ domain.
+        # The release tool accepts only one bounded RZZ domain.
         bounded = model.gate_has_angle_bounds("rzz")
         if bounded != expected.gate_has_angle_bounds("rzz"):
             if not bounded:
@@ -125,13 +278,7 @@ def capture(name: str, provider: Literal["iqm", "braket"]) -> str:
     device_id = _DEVICES[provider][name]
     iqm = provider == "iqm"
     device = open_device(device_id, token=os.environ["IQM_TOKEN"]) if iqm else open_device(device_id)
-    data = snapshot_device(device)
-    data["name"] = name
-    data["source"].update(
-        captured_at=datetime.now(UTC).isoformat(timespec="seconds"),
-        mqt_core=version("mqt-core"),
-        provider_version=version("iqm-qdmi" if iqm else "amazon-braket-qdmi"),
-    )
+    data = _snapshot(device, name, iqm=iqm)
     payload = json.dumps(data, indent=2, allow_nan=False) + "\n"
     for key in ("IQM_TOKEN", "AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN"):
         secret = os.environ.get(key)
