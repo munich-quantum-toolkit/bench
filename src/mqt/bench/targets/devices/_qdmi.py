@@ -79,23 +79,19 @@ def _native_target(target: Target, *, symmetric_cz: bool, virtual_rz: bool) -> T
     return result
 
 
-def get_target_for_qdmi(
-    device: Device, *, provider: Literal["iqm", "braket"] | None = None, include_implicit_pairs: bool = False
-) -> Target:
+def get_target_for_qdmi(device: Device, *, provider: Literal["iqm", "braket"] | None = None) -> Target:
     """Build a Qiskit target from an open QDMI device without submitting a job.
 
     Args:
         device: An open gate-model device with one site per qubit.
         provider: Select IQM or Braket conventions for a custom device ID.
-        include_implicit_pairs: Query calibration for every ordered pair when
-            a global two-qubit operation lists no placements. Costs O(n²) queries.
     """
     from mqt.core.mlir import CompilerTarget  # ruff:ignore[import-outside-top-level]
 
     if provider not in (None, "iqm", "braket"):
         msg = f"Unknown QDMI provider {provider!r}."
         raise ValueError(msg)
-    snapshot = CompilerTarget.from_device(device, include_implicit_pairs=include_implicit_pairs)
+    snapshot = CompilerTarget.from_device(device)
     if snapshot.num_sites != device.qubits_num() or snapshot.max_site_id != snapshot.num_sites - 1:
         msg = "MQT Bench requires one site per qubit numbered from zero."
         raise ValueError(msg)

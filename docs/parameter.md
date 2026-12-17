@@ -89,7 +89,7 @@ For `compiler="mqt"`, use targets with a continuous synthesis basis, such as
 MQT Core output filenames contain `_mqt_`. Circuit metadata and QASM/QPY exports
 record the compiler version and requested options.
 
-[target compilation guide]: https://github.com/munich-quantum-toolkit/core/blob/ffc71e9e1f22f2df513dc25476b301d50a3b28e3/docs/mlir/target_compilation.md
+[target compilation guide]: https://github.com/munich-quantum-toolkit/core/blob/656a4ccf5911f752b7f7b066bcc23af164f04ea2/docs/mlir/target_compilation.md
 
 ## QIR output
 
@@ -245,13 +245,6 @@ reuse the same snapshot across benchmarks, call
 Qiskit target to `get_benchmark`. The target includes native gate placements,
 available calibration and angle bounds. Control flow and execution directives
 depend on the program format and are outside this hardware snapshot.
-
-When the device lists no placements for a global gate, MQT Core uses the gate's
-overall calibration. It also checks each site for gates on exactly one qubit.
-For gates on exactly two qubits, pass `include_implicit_pairs=True` to
-`get_target_for_qdmi` to check all `n * (n - 1)` ordered pairs of distinct sites
-on an `n`-qubit device. Gates with arbitrary controls are variadic and skip both
-checks.
 
 Use a gate-model device with one site per qubit numbered from zero. The driver
 must expose placement and parameter restrictions through standard QDMI
