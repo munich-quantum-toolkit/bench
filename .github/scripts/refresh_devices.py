@@ -136,7 +136,7 @@ def _read_gate(
     return operation
 
 
-def _snapshot(device: Device, expected: Target, *, iqm: bool) -> Snapshot:
+def read_snapshot(device: Device, expected: Target, *, iqm: bool) -> Snapshot:
     """Record the approved provider's raw values, including missing measurements."""
     width = device.qubits_num()
     if width != expected.num_qubits:
@@ -288,7 +288,7 @@ def capture(name: str, provider: Literal["iqm", "braket"]) -> str:
     iqm = provider == "iqm"
     device = open_device(device_id, token=os.environ["IQM_TOKEN"]) if iqm else open_device(device_id)
     expected = get_device(name)
-    data = _snapshot(device, expected, iqm=iqm)
+    data = read_snapshot(device, expected, iqm=iqm)
     payload = json.dumps(data, indent=2, allow_nan=False) + "\n"
     for key in ("IQM_TOKEN", "AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN"):
         secret = os.environ.get(key)

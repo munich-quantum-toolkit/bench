@@ -11,8 +11,8 @@
 from __future__ import annotations
 
 import json
-import runpy
 from collections.abc import Callable
+from importlib import import_module
 from math import pi
 from pathlib import Path
 from sys import float_info
@@ -32,6 +32,10 @@ from mqt.bench.targets.devices._snapshot import (  # ruff:ignore[import-private-
 )
 
 _REFRESH = Path(__file__).parents[1] / ".github/scripts/refresh_devices.py"
+with pytest.MonkeyPatch.context() as path:
+    path.syspath_prepend(str(_REFRESH.parent))
+    refresh = import_module(_REFRESH.stem)
+
 _GARNET = "iqm_crystal_20"
 _IBEX = "aqt_ibex_12"
 _FORTE_IDS = {
@@ -81,8 +85,8 @@ def _device(device_id: str, *ops: Mock, width: int) -> Mock:
 
 @pytest.fixture(autouse=True)
 def _offline_environment(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-    """Stub provider versions and keep workflow output in the test directory."""
-    monkeypatch.setattr("importlib.metadata.version", Mock(return_value="1.0"))
+    """Stub provider versions for the release tool and isolate workflow output."""
+    monkeypatch.setattr(refresh, "version", lambda _: "1.0")
     monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(tmp_path / "summary.md"))
 
 
@@ -91,10 +95,10 @@ def capture(monkeypatch: pytest.MonkeyPatch) -> _Capture:
     """Use each successful capture as the previous report for that device."""
     reports = {}
     monkeypatch.setattr("mqt.bench.targets.devices._snapshot.provider_snapshot", reports.get)
+    monkeypatch.setattr(refresh, "provider_snapshot", reports.get)
 
     def update(name: str, provider: str) -> dict:
-        refresh = runpy.run_path(str(_REFRESH))
-        reports[name] = json.loads(refresh["capture"](name, provider))
+        reports[name] = json.loads(refresh.capture(name, provider))
         return reports[name]
 
     return update
@@ -113,7 +117,7 @@ def garnet(monkeypatch: pytest.MonkeyPatch) -> Mock:
         "calibration-id" if prop == CustomProperty.CUSTOM1 else None
     )
     monkeypatch.setenv("IQM_TOKEN", _TOKEN)
-    monkeypatch.setattr("mqt.core.qdmi.builtin_driver.open_device", Mock(return_value=device))
+    monkeypatch.setattr(refresh, "open_device", Mock(return_value=device))
     cz = Mock(wraps=next(op for op in local.operations() if op.name() == "cz"))
     cz.sites.return_value = [site for a, b in reversed(local.coupling_map() or []) for site in (b, a)]
     cz.duration.return_value = None
@@ -246,7 +250,7 @@ def braket(monkeypatch: pytest.MonkeyPatch) -> dict[str, Mock]:
     for device in devices.values():
         device.query_custom_property.return_value = b"mqt.compiler-target.v1:all-to-all-homogeneous"
     by_id = {device.id: device for device in devices.values()}
-    monkeypatch.setattr("mqt.core.qdmi.builtin_driver.open_device", by_id.__getitem__)
+    monkeypatch.setattr(refresh, "open_device", by_id.__getitem__)
     return devices
 
 
@@ -261,11 +265,12 @@ def test_braket_refresh(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None
     read_report = provider_snapshot.__wrapped__
     monkeypatch.setattr("mqt.bench.targets.devices._snapshot.files", lambda _: tmp_path)
     monkeypatch.setattr("mqt.bench.targets.devices._snapshot.provider_snapshot", read_report)
+    monkeypatch.setattr(refresh, "provider_snapshot", read_report)
     assert set(get_device(_IBEX).operation_names) == {"r", "rz", "rxx", "measure"}
     for name in (_IBEX, *_FORTE_IDS):
         assert all(p.duration == p.error == 0 for p in get_device(name)["rz"].values())
 
-    runpy.run_path(str(_REFRESH), run_name="__main__")
+    refresh.main()
     data = read_report(_IBEX)
     assert data is not None
     assert data["operations"]["rxx"]["duration"] is None
@@ -299,7 +304,7 @@ def test_ibex_width(braket: dict[str, Mock], monkeypatch: pytest.MonkeyPatch, tm
     output = tmp_path / "snapshots"
     monkeypatch.setattr("sys.argv", [str(_REFRESH), "braket", str(output)])
     with pytest.raises(ValueError, match="width"):
-        runpy.run_path(str(_REFRESH), run_name="__main__")
+        refresh.main()
     xx.duration.assert_not_called()
     assert not output.exists()
 
@@ -354,38 +359,42 @@ def test_forte_explicit_rz(braket: dict[str, Mock], capture: _Capture) -> None:
 
 def test_braket_placements() -> None:
     """Global gates can still have placement-specific data on a fully connected device."""
-    snapshot = runpy.run_path(str(_REFRESH))["_snapshot"]
-    expected = get_device("aqt_ibex_12")
+    expected = get_device(_IBEX)
     xx = _operation("xx", 2, 1)
     device = _device("amazon.braket.aqt.ibex-q1", xx, _operation("barrier", None, 0), width=12)
     device.is_fully_connected.return_value = True
     with pytest.raises(ValueError, match="Missing placement"):
-        snapshot(device, expected, iqm=False)
+        refresh.read_snapshot(device, expected, iqm=False)
     xx.is_applicable_everywhere.return_value = True
     first, second = device.sites()[:2]
     xx.fidelity.side_effect = lambda sites=(): 0.99 if sites == (first, second) else None
-    target = target_from_snapshot(snapshot(device, expected, iqm=False))
+    target = target_from_snapshot(refresh.read_snapshot(device, expected, iqm=False))
     assert "barrier" in target.operation_names
     assert target["rxx"][0, 1].error == pytest.approx(0.01)
     assert target["rxx"][1, 0].error is None
     xx.sites.return_value = [first, second]
     with pytest.raises(ValueError, match="Conflicting placement"):
-        snapshot(device, expected, iqm=False)
+        refresh.read_snapshot(device, expected, iqm=False)
     xx.sites.return_value = [first]
     with pytest.raises(ValueError, match="Incomplete placement"):
-        snapshot(device, expected, iqm=False)
+        refresh.read_snapshot(device, expected, iqm=False)
 
 
 def test_invalid_snapshot() -> None:
     """Reject incompatible schemas and broken links between sites and operations."""
-    snapshot = runpy.run_path(str(_REFRESH))["_snapshot"]
-    data = snapshot(open_device("mqt.sc.iqm.garnet"), get_device("iqm_crystal_20"), iqm=True)
+    data = refresh.read_snapshot(open_device("mqt.sc.iqm.garnet"), get_device(_GARNET), iqm=True)
     with pytest.raises(ValueError, match="snapshot version"):
         target_from_snapshot({**data, "schema_version": 2})
-    data["sites"][0]["index"] = 1
+    site = data["sites"][0]
+    site["index"] = 1
     with pytest.raises(ValueError, match="qubit indices"):
         target_from_snapshot(data)
-    data["sites"][0]["index"] = 0
+    site["index"] = 0
+    for field in ("t1", "t2"):
+        site[field] = 0
+        with pytest.raises(ValueError, match="coherence"):
+            target_from_snapshot(data)
+        site[field] = None
     for edge in ([0], [0, 0], [0, data["num_qubits"]]):
         with pytest.raises(ValueError, match="coupling"):
             target_from_snapshot({**data, "coupling_map": [edge]})
@@ -394,8 +403,9 @@ def test_invalid_snapshot() -> None:
     cz = data["operations"]["cz"]
     with pytest.raises(ValueError, match="timing"):
         target_from_snapshot({**data, "operations": {"cz": {**cz, "duration": -1}}})
-    with pytest.raises(ValueError, match="fidelity"):
-        target_from_snapshot({**data, "operations": {"cz": {**cz, "fidelity": 1.1}}})
+    for fidelity in (1.1, -1e-17):  # The latter rounds to an error of exactly one.
+        with pytest.raises(ValueError, match="fidelity"):
+            target_from_snapshot({**data, "operations": {"cz": {**cz, "fidelity": fidelity}}})
     placements = cz["placements"]
     with pytest.raises(ValueError, match="coupling"):
         target_from_snapshot({**data, "coupling_map": data["coupling_map"][1:]})

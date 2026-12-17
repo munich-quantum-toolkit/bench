@@ -109,10 +109,11 @@ def _properties(
     """Convert each source to seconds before filling gaps from the next source."""
     duration = _seconds(calibration["duration"], tick)
     fidelity = calibration.get("fidelity")
-    error = calibration.get("error") if fidelity is None else 1 - fidelity
-    if error is not None and not 0 <= error <= 1:
+    probability = calibration.get("error") if fidelity is None else fidelity
+    if probability is not None and not 0 <= probability <= 1:
         msg = "Operation error and fidelity must be in [0, 1]."
         raise ValueError(msg)
+    error = probability if fidelity is None else 1 - fidelity
     if defaults is not None:
         if duration is None:
             duration = defaults.duration
@@ -197,6 +198,9 @@ def target_from_snapshot(data: Snapshot, *, model: Snapshot | None = None) -> Ta
     if sites is not None:
         if [site["index"] for site in sites] != list(range(data["num_qubits"])):
             msg = "Device sites must match the qubit indices from zero to num_qubits - 1."
+            raise ValueError(msg)
+        if any(time is not None and time <= 0 for site in sites for time in (site["t1"], site["t2"])):
+            msg = "Device coherence times must be positive when present."
             raise ValueError(msg)
         qubit_properties = [
             QubitProperties(t1=_seconds(site["t1"], tick), t2=_seconds(site["t2"], tick)) for site in sites
