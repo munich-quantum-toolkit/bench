@@ -34,17 +34,6 @@ _IQM_DEVICES = {
     "iqm.sirius",
     "iqm.sirius.mock",
 }
-_PASQAL_DEVICES = {
-    "pasqal.default",
-    "pasqal.emu-free",
-    "pasqal.emu-fresnel",
-    "pasqal.emu-mps",
-    "pasqal.emu-sv",
-    "pasqal.emu-tn",
-    "pasqal.fresnel",
-    "pasqal.fresnel-can1",
-    "pasqal.fresnel-sa1",
-}
 _FORTE_DEVICES = {"amazon.braket.ionq.forte-1", "amazon.braket.ionq.forte-enterprise-1"}
 _BRAKET_VIRTUAL_RZ = {"amazon.braket.default", "amazon.braket.aqt.ibex-q1", *_FORTE_DEVICES}
 _REQUIRED_DOMAINS = {
@@ -169,9 +158,6 @@ def snapshot_device(device: Device, *, provider: Literal["iqm", "braket"] | None
         msg = f"Unknown QDMI provider {provider!r}. Expected 'iqm' or 'braket'."
         raise ValueError(msg)
 
-    if device.id in _PASQAL_DEVICES:
-        msg = "Pasqal QDMI accepts Pulser sequences. MQT Bench requires a gate-model device."
-        raise ValueError(msg)
     sites = sorted(device.sites(), key=lambda s: s.index())
     if device.id in {"iqm.sirius", "iqm.sirius.mock"} and len(sites) > device.qubits_num():
         msg = "Sirius requires resonator MOVE gates. Use get_device('iqm_sirius_16') for the logical CZ model."
