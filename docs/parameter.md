@@ -40,7 +40,8 @@ your own Qiskit circuit.
   append the inverse circuit, and measure the active qubits. Choose a circuit
   that can be inverted after its final measurements are removed. Mid-circuit
   measurements and resets, for example, prevent inversion and raise
-  `ValueError`.
+  `ValueError`. At the mapped level, each active physical qubit must support
+  measurement.
 - **`encoding`**: Apply `"steane"` or `"shor"` at `BenchmarkLevel.ALG`, or use
   `""` for no encoding. Other levels ignore this option with a warning. See
   {doc}`error_correction` for examples and export limitations.
@@ -87,7 +88,7 @@ For `compiler="mqt"`, use targets with a continuous synthesis basis, such as
 MQT Core output filenames contain `_mqt_`. Circuit metadata and QASM/QPY exports
 record the compiler version and requested options.
 
-[target compilation guide]: https://github.com/munich-quantum-toolkit/core/blob/9c968b3197efc3f5445cbd4938d44f631cd7d696/docs/mlir/target_compilation.md
+[target compilation guide]: https://github.com/munich-quantum-toolkit/core/blob/68812111625b71a0522c244309218bd34e03cdda/docs/mlir/target_compilation.md
 
 ## QIR output
 
@@ -255,6 +256,11 @@ exports it to Qiskit with `to_qiskit()`. No job is submitted. The target
 includes native gate placements, available calibration and angle bounds. Control
 flow and execution directives depend on the program format and are outside this
 hardware snapshot.
+
+MQT Core checks each site for single-qubit calibration. For a global two-qubit
+gate without a placement list, pass `include_implicit_pairs=True` to
+`get_target_for_qdmi` to check all ordered pairs. This costs up to `n * (n - 1)`
+queries per calibration property on an `n`-qubit device.
 
 Use a gate-model device with one site per qubit numbered from zero. The driver
 must expose placement and parameter restrictions through standard QDMI
