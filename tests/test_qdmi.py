@@ -48,7 +48,7 @@ def test_qdmi_mapping(device_id: str) -> None:
 
 def test_ddsim_target() -> None:
     """Keep variable-width instructions alongside native gate aliases."""
-    target = get_target_for_qdmi(open_ddsim_device(3))
+    target = get_target_for_qdmi(open_ddsim_device(3), include_implicit_pairs=True)
     assert {"mcx", "mcphase"} <= target.operation_names
     circuit = get_benchmark("ghz", BenchmarkLevel.MAPPED, 3, target=target)
     assert circuit.count_ops()["measure"] == 3
@@ -59,15 +59,26 @@ def _device(monkeypatch: pytest.MonkeyPatch, *operations: CompilerTarget.Operati
     snapshot = CompilerTarget(
         2,
         connectivity=CompilerTarget.Connectivity.all_to_all(),
-        native_operations=CompilerTarget.NativeOperations([
-            *operations,
-            CompilerTarget.OperationCapability("measure", 1, 0),
-        ]),
+        native_operations=CompilerTarget.NativeOperations(operations),
     )
-    monkeypatch.setattr(CompilerTarget, "from_device", staticmethod(lambda _: snapshot))
+    monkeypatch.setattr(CompilerTarget, "from_device", Mock(return_value=snapshot))
     device = Mock(spec=Device, id="custom")
     device.qubits_num.return_value = 2
     return device
+
+
+@pytest.mark.parametrize("partial", [False, True])
+def test_mapped_mirror_requires_readout(monkeypatch: pytest.MonkeyPatch, *, partial: bool) -> None:
+    """Reject mirrors when the device cannot measure an active qubit."""
+    operation = CompilerTarget.OperationCapability
+    operations = [operation("x", 1, 0)]
+    if partial:
+        operations.append(operation("measure", 1, 0, [[1]]))
+    target = get_target_for_qdmi(_device(monkeypatch, *operations))
+    circuit = QuantumCircuit(2)
+    circuit.x(0)
+    with pytest.raises(ValueError, match="cannot measure qubit 0"):
+        get_benchmark(circuit, BenchmarkLevel.MAPPED, target=target, opt_level=0, generate_mirror_circuit=True)
 
 
 def test_iqm_cz(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -87,6 +98,7 @@ def test_forte(monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch,
         operation("gpi", 1, 1),
         operation("gpi2", 1, 1),
+        operation("measure", 1, 0),
         operation("zz", 2, 1, [[0, 1]], fidelity=0.98, parameter_bounds=[(0.0, pi / 2)]),
         operation("zz", 2, 1, [[1, 0]], fidelity=0.99, parameter_bounds=[(0.0, pi / 2)]),
     )
@@ -109,7 +121,11 @@ def test_partial_virtual_rz(monkeypatch: pytest.MonkeyPatch, *, mirror: bool) ->
     """IBEX gets zero-cost virtual rotations only at the advertised sites."""
     operation = CompilerTarget.OperationCapability
     device = _device(
-        monkeypatch, operation("prx", 1, 2), operation("xx", 2, 1, [[0, 1], [1, 0]]), operation("rz", 1, 1, [[1]])
+        monkeypatch,
+        operation("prx", 1, 2),
+        operation("xx", 2, 1, [[0, 1], [1, 0]]),
+        operation("rz", 1, 1, [[1]]),
+        operation("measure", 1, 0),
     )
     target = get_target_for_qdmi(device, provider="braket")
     assert set(target["rz"]) == {(1,)}
@@ -130,6 +146,7 @@ def test_rigetti(monkeypatch: pytest.MonkeyPatch) -> None:
         *(operation("rx", 1, 1, fixed_parameters=[angle]) for angle in (-pi, pi, pi / 2, -pi / 2)),
         operation("rz", 1, 1),
         operation("cz", 2, 0),
+        operation("measure", 1, 0),
     )
     device.id = "amazon.braket.rigetti.cepheus-1-108q"
     target = get_target_for_qdmi(device)
@@ -137,6 +154,30 @@ def test_rigetti(monkeypatch: pytest.MonkeyPatch) -> None:
     assert target.instruction_supported("rxpi2dg", (1,), parameters=[-pi / 2])
     circuit = get_benchmark("ghz", BenchmarkLevel.MAPPED, 2, target=target)
     assert set(circuit.count_ops()) <= set(target.operation_names) | {"barrier"}
+
+
+@pytest.mark.parametrize("level", [BenchmarkLevel.NATIVEGATES, BenchmarkLevel.MAPPED])
+def test_fixed_rx_mirror(monkeypatch: pytest.MonkeyPatch, level: BenchmarkLevel) -> None:
+    """Mirror an X gate with only fixed half turns about X."""
+    operation = CompilerTarget.OperationCapability
+    device = _device(
+        monkeypatch,
+        *(operation("rx", 1, 1, fixed_parameters=[angle]) for angle in (-pi, pi)),
+        operation("rz", 1, 1),
+        operation("cz", 2, 0, [[0, 1], [1, 0]]),
+        operation("measure", 1, 0),
+    )
+    target = get_target_for_qdmi(device)
+    circuit = QuantumCircuit(2)
+    circuit.x(0)
+    mirror = get_benchmark(circuit, level, target=target, generate_mirror_circuit=True)
+    assert set(mirror.count_ops()) <= set(target.operation_names) | {"barrier"}
+    assert mirror.count_ops()["measure"] == 1
+    if level is BenchmarkLevel.MAPPED:
+        assert mirror.layout is not None
+        assert mirror.layout.final_index_layout() == mirror.layout.initial_index_layout()
+    mirror.remove_final_measurements()
+    assert Operator.from_circuit(mirror) == Operator(QuantumCircuit(2))
 
 
 @pytest.mark.parametrize(("gates", "angle"), [(("sx", "rz"), -0.2), (("rz",), -0.2), (("sx",), 2.5), (("sx",), -0.2)])
@@ -150,6 +191,7 @@ def test_bounded_rzz_without_x(
         monkeypatch,
         *(operation(name, 1, int(name == "rz")) for name in gates),
         operation("rzz", 2, 1, parameter_bounds=[(0, pi / 2)]),
+        operation("measure", 1, 0),
     )
     target = get_target_for_qdmi(device)
     circuit = QuantumCircuit(2)

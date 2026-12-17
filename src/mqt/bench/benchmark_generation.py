@@ -21,7 +21,7 @@ import numpy as np
 from qiskit import generate_preset_pass_manager
 from qiskit.circuit import CircuitError, ClassicalRegister, Gate, QuantumCircuit, SessionEquivalenceLibrary
 from qiskit.compiler import transpile
-from qiskit.transpiler import Layout, StagedPassManager, Target
+from qiskit.transpiler import Layout, Target
 from qiskit.transpiler.passes import BasisTranslator, OptimizeCliffordT
 
 from .benchmarks import create_circuit
@@ -133,7 +133,9 @@ def _record_generation(
     qc.metadata = (qc.metadata or {}) | {"mqt_bench_generation": generation}
 
 
-def _create_mirror_circuit(target_qc: QuantumCircuit, *, pass_manager: PassManager | None = None) -> QuantumCircuit:
+def _create_mirror_circuit(
+    target_qc: QuantumCircuit, *, pass_manager: PassManager | None = None, target: Target | None = None
+) -> QuantumCircuit:
     """Append the inverse and measure the active qubits of an owned circuit.
 
     The optional pass manager restores the native gate set. The mirror
@@ -142,12 +144,13 @@ def _create_mirror_circuit(target_qc: QuantumCircuit, *, pass_manager: PassManag
     Args:
         target_qc: The circuit to modify.
         pass_manager: Pipeline to lower the inverse on the same qubits.
+        target: Mapped device that must support readout on each active physical qubit.
 
     Returns:
         The mirrored quantum circuit.
 
     Raises:
-        ValueError: If the circuit cannot be inverted after removing final measurements.
+        ValueError: If the circuit cannot be inverted or the device cannot measure an active qubit.
     """
     try:
         target_qc.remove_final_measurements(inplace=True)
@@ -164,6 +167,11 @@ def _create_mirror_circuit(target_qc: QuantumCircuit, *, pass_manager: PassManag
     dag = target_qc.to_dag()
     idle_qubits = set(dag.idle_wires())
     active_qubits = [index for index, qubit in enumerate(target_qc.qubits) if qubit not in idle_qubits]
+    if target is not None:
+        for site in active_qubits:
+            if not target.instruction_supported("measure", (site,)):
+                msg = f"Cannot mirror this circuit: the target cannot measure qubit {site}."
+                raise ValueError(msg)
     if active_qubits:
         target_qc.barrier(active_qubits)
 
@@ -220,20 +228,35 @@ def _update_qiskit_provenance(circuit: QuantumCircuit) -> None:
         circuit.metadata = circuit.metadata | {"mqt_bench_compiler": {"name": "qiskit", "version": version("qiskit")}}
 
 
-def _get_qiskit_pass_manager(
-    target: Target, opt_level: int, *, native_num_qubits: int | None = None
-) -> StagedPassManager:
-    """Build the native or mapped pipeline, including final gate lowering."""
-    target, lowering = prepare_target(target, native_num_qubits=native_num_qubits)
+def _layout_properties(circuit: QuantumCircuit) -> dict[str, object]:
+    """Keep the physical layout when translating a compiled circuit."""
+    properties = {}
+    if circuit.layout is not None:
+        circuit.layout.write_into_property_set(properties)
+    return properties
+
+
+def _compile_qiskit(
+    circuit: QuantumCircuit, target: Target, opt_level: int, *, mapped: bool, mirror: bool
+) -> QuantumCircuit:
+    """Compile both halves of a mirror before lowering standard gates to native aliases."""
+    compilation_target, lowering = prepare_target(target, native_num_qubits=None if mapped else circuit.num_qubits)
     pm = generate_preset_pass_manager(
         optimization_level=opt_level,
-        target=target,
+        target=compilation_target,
         seed_transpiler=10,
-        routing_method="none" if native_num_qubits is not None else None,
+        routing_method=None if mapped else "none",
     )
-    pm.post_scheduling = lowering
-    configure_fractional_angles(pm, target)
-    return pm
+    configure_fractional_angles(pm, compilation_target)
+    if not mirror:
+        pm.post_scheduling = lowering
+        return pm.run(circuit)
+
+    # The mapped inverse already uses physical wires. Only translate its gates.
+    result = _create_mirror_circuit(
+        pm.run(circuit), pass_manager=pm.translation if mapped else pm, target=target if mapped else None
+    )
+    return result if lowering is None else lowering.run(result, property_set=_layout_properties(result))
 
 
 def _get_mqt_benchmark(
@@ -424,11 +447,12 @@ def get_benchmark_native_gates(
             RecursiveSynthesizeRZRotations(),
         ])
         pm.post_optimization = synthesis_pm + mirror_pm
+        compiled_circuit = pm.run(circuit)
+        if generate_mirror_circuit:
+            compiled_circuit = _create_mirror_circuit(compiled_circuit, pass_manager=mirror_pm)
     else:
-        pm = _get_qiskit_pass_manager(target, opt_level, native_num_qubits=circuit.num_qubits)
-        mirror_pm = pm
+        compiled_circuit = _compile_qiskit(circuit, target, opt_level, mapped=False, mirror=generate_mirror_circuit)
 
-    compiled_circuit = pm.run(circuit)
     _update_qiskit_provenance(compiled_circuit)
     _record_generation(
         compiled_circuit,
@@ -438,8 +462,6 @@ def get_benchmark_native_gates(
         opt_level=opt_level,
         mirror=generate_mirror_circuit,
     )
-    if generate_mirror_circuit:
-        return _create_mirror_circuit(compiled_circuit, pass_manager=mirror_pm)
     return compiled_circuit
 
 
@@ -483,8 +505,7 @@ def get_benchmark_mapped(
             generate_mirror_circuit=generate_mirror_circuit,
         )
 
-    pm = _get_qiskit_pass_manager(target, opt_level)
-    mapped_circuit = pm.run(circuit)
+    mapped_circuit = _compile_qiskit(circuit, target, opt_level, mapped=True, mirror=generate_mirror_circuit)
     _update_qiskit_provenance(mapped_circuit)
     _record_generation(
         mapped_circuit,
@@ -494,20 +515,13 @@ def get_benchmark_mapped(
         opt_level=opt_level,
         mirror=generate_mirror_circuit,
     )
-    if generate_mirror_circuit:
-        # The inverse already uses physical wires. Only translate its gates and lower native aliases.
-        mirror_pm = StagedPassManager(**{stage: getattr(pm, stage) for stage in ("translation", "post_scheduling")})
-        mapped_circuit = _create_mirror_circuit(mapped_circuit, pass_manager=mirror_pm)
     if target.get_non_global_operation_names(strict_direction=True):
         try:
             validate_target(mapped_circuit, target, mapped=True, compiler="Qiskit")
         except ValueError:
             # A multi-qubit decomposition can put a gate on the wrong site. Translate again on the physical wires.
-            properties = {}
-            if mapped_circuit.layout is not None:
-                mapped_circuit.layout.write_into_property_set(properties)
             translate = BasisTranslator(SessionEquivalenceLibrary, list(target.operation_names), target)
-            mapped_circuit = translate(mapped_circuit, property_set=properties)
+            mapped_circuit = translate(mapped_circuit, property_set=_layout_properties(mapped_circuit))
             validate_target(mapped_circuit, target, mapped=True, compiler="Qiskit")
     return mapped_circuit
 

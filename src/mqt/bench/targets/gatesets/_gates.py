@@ -33,7 +33,7 @@
 # limitations under the License.
 
 
-# MQT Bench adapted the IonQ gates to use radians and added native gate definitions.
+# MQT Bench uses radians and the gate definitions from MQT Core.
 
 """Custom gates and fixed rotations for native targets."""
 
@@ -43,8 +43,6 @@ from functools import cache
 from math import pi
 from typing import TYPE_CHECKING
 
-import numpy as np
-from qiskit import QuantumCircuit
 from qiskit.circuit import Gate, Parameter
 from qiskit.circuit.library import RXGate
 from qiskit.circuit.library.standard_gates import get_standard_gate_name_mapping
@@ -55,32 +53,28 @@ if TYPE_CHECKING:
 FIXED_RX = {"rxpi": pi, "rxpidg": -pi, "rxpi2": pi / 2, "rxpi2dg": -pi / 2}
 
 
-class GPIGate(Gate):
+class _NativeGate(Gate):
+    def _define(self) -> None:
+        """Use the same phase convention as QDMI targets in MQT Core."""
+        from mqt.core.plugins.qiskit import native_gate  # ruff:ignore[import-outside-top-level]
+
+        self.definition = native_gate(self.name, *self.params).definition
+
+
+class GPIGate(_NativeGate):
     """GPI(phi) = i * R(pi, phi), with phase in radians."""
 
     def __init__(self, phi: ParameterExpression | float, label: str | None = None) -> None:
         """Create new GPI gate."""
         super().__init__("gpi", 1, [phi], label=label)
 
-    def _define(self) -> None:
-        """Define the GPI gate."""
-        qc = QuantumCircuit(1, global_phase=np.pi / 2)
-        qc.r(np.pi, self.params[0], 0)
-        self.definition = qc
 
-
-class GPI2Gate(Gate):
+class GPI2Gate(_NativeGate):
     """GPI2(phi) = R(pi / 2, phi), with phase in radians."""
 
     def __init__(self, phi: ParameterExpression | float, label: str | None = None) -> None:
         """Create new GPI2 gate."""
         super().__init__("gpi2", 1, [phi], label=label)
-
-    def _define(self) -> None:
-        """Define the GPI2 gate."""
-        qc = QuantumCircuit(1)
-        qc.r(np.pi / 2, self.params[0], 0)
-        self.definition = qc
 
 
 @cache
