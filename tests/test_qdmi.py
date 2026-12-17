@@ -57,7 +57,7 @@ def test_open_device_as_target(level: BenchmarkLevel) -> None:
 
 def test_ddsim_target() -> None:
     """Keep variable-width instructions alongside native gate aliases."""
-    target = get_target_for_qdmi(open_ddsim_device(3), include_implicit_pairs=True)
+    target = get_target_for_qdmi(open_ddsim_device(3))
     assert {"mcx", "mcphase"} <= target.operation_names
     circuit = get_benchmark("ghz", BenchmarkLevel.MAPPED, 3, target=target)
     assert circuit.count_ops()["measure"] == 3
