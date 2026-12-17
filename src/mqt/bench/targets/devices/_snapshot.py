@@ -81,12 +81,16 @@ class Snapshot(TypedDict):
 
 
 def _tick(data: Snapshot) -> float | None:
-    from mqt.core.mlir import CompilerTarget  # ruff:ignore[import-outside-top-level]
-
     unit = data["duration_unit"]
     if unit is None:
         return None
     scale = data.get("duration_scale_factor")
+    # Catalog entries already use seconds. Load the compiler only for conversions.
+    if unit == "s" and scale is None:
+        return 1.0
+
+    from mqt.core.mlir import CompilerTarget  # ruff:ignore[import-outside-top-level]
+
     return CompilerTarget.DurationUnit(unit, 1.0 if scale is None else scale).seconds
 
 
