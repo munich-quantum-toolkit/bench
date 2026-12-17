@@ -18,6 +18,7 @@ from importlib.metadata import version
 from itertools import permutations
 from math import perm, pi
 from pathlib import Path
+from sys import float_info
 from typing import TYPE_CHECKING
 
 from mqt.core.qdmi import CustomProperty
@@ -61,10 +62,13 @@ class CalibrationLossError(ValueError):
     """A refresh would discard a known calibration."""
 
 
-def _bounded_rzz(op: Device.Operation, name: str) -> bool:
+def _bounded_rzz(op: Device.Operation, name: str, free_params: int) -> bool:
     """Only Forte's ZZ interval is supported among restricted gates."""
     domain = op.parameter_domain()
     if domain:
+        # A single fully open alternative admits every parameter tuple.
+        if [(-float_info.max, float_info.max)] * free_params in domain:
+            return False
         bounded = domain == [[(0, pi / 2)]]
     else:
         # Older drivers describe the same interval in CUSTOM2.
@@ -115,7 +119,7 @@ def _read_gate(
         raise ValueError(msg)
 
     operation: Operation = {"source_name": op.name(), "duration": op.duration(), "fidelity": op.fidelity()}
-    if _bounded_rzz(op, name):
+    if _bounded_rzz(op, name, free_params):
         operation["angle_bounds"] = [(0, pi / 2)]
     # Even globally supported gates can carry site-specific calibrations.
     placements = [
@@ -131,10 +135,15 @@ def _read_gate(
     return operation
 
 
-def _snapshot(device: Device, name: str, *, iqm: bool) -> Snapshot:
+def _snapshot(device: Device, expected: Target, *, iqm: bool) -> Snapshot:
     """Record the approved provider's raw values, including missing measurements."""
+    width = device.qubits_num()
+    if width != expected.num_qubits:
+        msg = f"Review the width of {expected.description} before updating its snapshot."
+        _report(msg)
+        raise ValueError(msg)
     sites = sorted(device.sites(), key=lambda s: s.index())
-    if not sites or len(sites) != device.qubits_num() or device.zones():
+    if not sites or len(sites) != width or device.zones():
         msg = "Only devices with one regular site per qubit are supported."
         raise ValueError(msg)
     # The legacy marker guarantees both connectivity and operation scope.
@@ -151,7 +160,7 @@ def _snapshot(device: Device, name: str, *, iqm: bool) -> Snapshot:
         raise ValueError(msg)
     data: Snapshot = {
         "schema_version": 1,
-        "name": name,
+        "name": expected.description,
         "source": {
             "device_id": device.id,
             "name": device.name(),
@@ -218,8 +227,8 @@ def _report(message: str) -> None:
 
 def _validate_refresh(model: Target, expected: Target, *, report: Snapshot | None = None) -> None:
     """Keep every registered placement, including the links that connect the full device."""
-    if model.num_qubits != expected.num_qubits or not set(expected.operation_names) <= set(model.operation_names):
-        msg = f"Review the width and native gates for {expected.description} before updating its snapshot."
+    if not set(expected.operation_names) <= set(model.operation_names):
+        msg = f"Review the native gates for {expected.description} before updating its snapshot."
         _report(msg)
         raise ValueError(msg)
 
@@ -277,7 +286,8 @@ def capture(name: str, provider: Literal["iqm", "braket"]) -> str:
     device_id = _DEVICES[provider][name]
     iqm = provider == "iqm"
     device = open_device(device_id, token=os.environ["IQM_TOKEN"]) if iqm else open_device(device_id)
-    data = _snapshot(device, name, iqm=iqm)
+    expected = get_device(name)
+    data = _snapshot(device, expected, iqm=iqm)
     payload = json.dumps(data, indent=2, allow_nan=False) + "\n"
     for key in ("IQM_TOKEN", "AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN"):
         secret = os.environ.get(key)
@@ -285,7 +295,7 @@ def capture(name: str, provider: Literal["iqm", "braket"]) -> str:
             msg = "Refusing to export credentials."
             raise ValueError(msg)
     model = load_snapshot(name, provider=data)
-    _validate_refresh(model, get_device(name))
+    _validate_refresh(model, expected)
     previous = provider_snapshot(name)
     if previous is not None:
         # Compare raw reports because catalog estimates can hide lost measurements.

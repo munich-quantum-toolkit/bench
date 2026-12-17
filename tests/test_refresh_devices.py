@@ -14,6 +14,7 @@ import json
 import runpy
 from math import pi
 from pathlib import Path
+from sys import float_info
 from unittest.mock import Mock
 
 import pytest
@@ -154,12 +155,12 @@ def test_iqm_refresh(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     with pytest.raises(ValueError, match="Missing cz placements"):
         capture(name, "iqm")
     device.operations.return_value = [op for op in local.operations() if op.name() != "measure"]
-    with pytest.raises(ValueError, match="width and native gates"):
+    with pytest.raises(ValueError, match="native gates"):
         capture(name, "iqm")
     report = summary.read_text(encoding="utf-8")
     assert "cz error" in report
     assert "Missing cz placements" in report
-    assert "width and native gates" in report
+    assert "native gates" in report
     for gate in ("prx_12", "measure_012"):
         device.operations.return_value = [*local.operations(), _operation(gate, 1, 0)]
         with pytest.raises(ValueError, match="third energy level"):
@@ -173,11 +174,15 @@ def test_iqm_refresh(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
 def test_braket_refresh(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     """Keep estimates out of raw data and report new angle limits on the first refresh."""
     measure = _operation("measure", 1, 0)
+    unrestricted = (-float_info.max, float_info.max)
+    prx = _operation("prx", 1, 2)
+    prx.parameter_domain.return_value = [[unrestricted, unrestricted]]
     rz = _operation("rz", 1, 1)
+    rz.parameter_domain.return_value = [[unrestricted]]
     rz.fidelity.return_value = 0.998
     ibex = _device(
         "amazon.braket.aqt.ibex-q1",
-        _operation("prx", 1, 2),
+        prx,
         _operation("xx", 2, 1),
         _operation("x", 1, 0),
         rz,
@@ -215,10 +220,17 @@ def test_braket_refresh(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None
     for name in ("aqt_ibex_12", *forte_ids):
         assert all(p.duration == p.error == 0 for p in get_device(name)["rz"].values())
 
+    # Reject a different device before querying calibrations for every ordered pair.
+    devices[ibex.id] = devices[forte_ids["ionq_forte_36"]]
+    with pytest.raises(ValueError, match="width"):
+        runpy.run_path(str(_REFRESH), run_name="__main__")
+    assert not zz.duration.called
+    devices[ibex.id] = ibex
+
     # IBEX must advertise RZ even on the first refresh, before a prior report exists.
     ibex_gates = ibex.operations()
     ibex.operations.return_value = [op for op in ibex_gates if op is not rz]
-    with pytest.raises(ValueError, match="width and native gates"):
+    with pytest.raises(ValueError, match="native gates"):
         runpy.run_path(str(_REFRESH), run_name="__main__")
     ibex.operations.return_value = ibex_gates
     refresh = runpy.run_path(str(_REFRESH), run_name="__main__")
@@ -246,8 +258,10 @@ def test_braket_refresh(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None
     name = "ionq_forte_enterprise_36"
     enterprise = devices[forte_ids[name]]
     zz.query_custom_property.return_value = None
-    with pytest.raises(ValueError, match="Missing Forte ZZ"):
-        refresh["capture"](name, "braket")
+    for domain in ([], [[unrestricted]]):
+        zz.parameter_domain.return_value = domain
+        with pytest.raises(ValueError, match="Missing Forte ZZ"):
+            refresh["capture"](name, "braket")
     zz.parameter_domain.return_value = [[(0.0, pi / 2)]]
     enterprise.operations.return_value = (*enterprise.operations(), rz)
     rz.sites.return_value = enterprise.sites()[:3]
@@ -274,31 +288,32 @@ def test_braket_placements(monkeypatch: pytest.MonkeyPatch) -> None:
     """Global gates can still have placement-specific data on a fully connected device."""
     monkeypatch.setattr("importlib.metadata.version", Mock(return_value="1.0"))
     snapshot = runpy.run_path(str(_REFRESH))["_snapshot"]
+    expected = get_device("aqt_ibex_12")
     xx = _operation("xx", 2, 1)
     device = _device("amazon.braket.aqt.ibex-q1", xx, _operation("barrier", None, 0), width=12)
     device.is_fully_connected.return_value = True
     with pytest.raises(ValueError, match="Missing placement"):
-        snapshot(device, "aqt_ibex_12", iqm=False)
+        snapshot(device, expected, iqm=False)
     xx.is_applicable_everywhere.return_value = True
     first, second = device.sites()[:2]
     xx.fidelity.side_effect = lambda sites=(): 0.99 if sites == (first, second) else None
-    target = target_from_snapshot(snapshot(device, "aqt_ibex_12", iqm=False))
+    target = target_from_snapshot(snapshot(device, expected, iqm=False))
     assert "barrier" in target.operation_names
     assert target["rxx"][0, 1].error == pytest.approx(0.01)
     assert target["rxx"][1, 0].error is None
     xx.sites.return_value = [first, second]
     with pytest.raises(ValueError, match="Conflicting placement"):
-        snapshot(device, "aqt_ibex_12", iqm=False)
+        snapshot(device, expected, iqm=False)
     xx.sites.return_value = [first]
     with pytest.raises(ValueError, match="Incomplete placement"):
-        snapshot(device, "aqt_ibex_12", iqm=False)
+        snapshot(device, expected, iqm=False)
 
 
 def test_invalid_snapshot(monkeypatch: pytest.MonkeyPatch) -> None:
     """Reject incompatible schemas and broken links between sites and operations."""
     monkeypatch.setattr("importlib.metadata.version", Mock(return_value="1.0"))
     snapshot = runpy.run_path(str(_REFRESH))["_snapshot"]
-    data = snapshot(open_device("mqt.sc.iqm.garnet"), "iqm_crystal_20", iqm=True)
+    data = snapshot(open_device("mqt.sc.iqm.garnet"), get_device("iqm_crystal_20"), iqm=True)
     with pytest.raises(ValueError, match="snapshot version"):
         target_from_snapshot({**data, "schema_version": 2})
     data["sites"][0]["index"] = 1
