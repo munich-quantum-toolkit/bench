@@ -112,7 +112,7 @@ snapshots = [
 required-version = ">=0.13.4"
 
 [tool.uv.sources]
-mqt-core = { git = "https://github.com/munich-quantum-toolkit/core.git", rev = "112591e807a371ea283915a2440e4d2b1ebb1045" }
+mqt-core = { git = "https://github.com/munich-quantum-toolkit/core.git", rev = "10fbb7a5e00086a62c4cd4532fbeed496f7c17d4" }
 
 [tool.uv.build-backend]
 module-name = "mqt.bench"

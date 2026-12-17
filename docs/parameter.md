@@ -87,7 +87,7 @@ For `compiler="mqt"`, use targets with a continuous synthesis basis, such as
 MQT Core output filenames contain `_mqt_`. Circuit metadata and QASM/QPY exports
 record the compiler version and requested options.
 
-[target compilation guide]: https://github.com/munich-quantum-toolkit/core/blob/112591e807a371ea283915a2440e4d2b1ebb1045/docs/mlir/target_compilation.md
+[target compilation guide]: https://github.com/munich-quantum-toolkit/core/blob/10fbb7a5e00086a62c4cd4532fbeed496f7c17d4/docs/mlir/target_compilation.md
 
 ## QIR output
 
