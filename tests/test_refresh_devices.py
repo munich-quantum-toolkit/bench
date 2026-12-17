@@ -60,8 +60,9 @@ def _device(device_id: str, *ops: Mock, width: int) -> Mock:
     device = Mock(spec=Device, id=device_id)
     device.name.return_value = "Test QPU"
     device.version.return_value = device.library_version.return_value = "1.0"
-    device.duration_unit.return_value = "us"
-    device.duration_scale_factor.return_value = 0.001
+    # Exercise a scaled QDMI unit outside the usual microsecond and nanosecond range.
+    device.duration_unit.return_value = "cs"
+    device.duration_scale_factor.return_value = 1e-7
     device.zones.return_value = []
     device.qubits_num.return_value = width
     sites = [Mock(spec=Device.Site) for _ in range(width)]

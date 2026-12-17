@@ -80,28 +80,20 @@ class Snapshot(TypedDict):
     barrier: NotRequired[bool]
 
 
-# QDMI uses case-sensitive ASCII symbols for SI units, including "us" for microseconds.
-_SECONDS = {
-    "s": 1.0,
-    "ds": 1e-1,
-    "cs": 1e-2,
-    "das": 1e1,
-    "hs": 1e2,
-    **{f"{prefix}s": 10.0 ** (-3 * i) for i, prefix in enumerate("munpfazyrq", 1)},
-    **{f"{prefix}s": 10.0 ** (3 * i) for i, prefix in enumerate("kMGTPEZYRQ", 1)},
-}
-
-
 def _tick(data: Snapshot) -> float | None:
+    from mqt.core.mlir import CompilerTarget  # ruff:ignore[import-outside-top-level]
+
     unit = data["duration_unit"]
+    if unit is None:
+        return None
     scale = data.get("duration_scale_factor")
-    return _SECONDS[unit] * (1.0 if scale is None else scale) if unit in _SECONDS else None
+    return CompilerTarget.DurationUnit(unit, 1.0 if scale is None else scale).seconds
 
 
 def _seconds(value: float | None, tick: float | None) -> float | None:
     if value is None:
         return None
-    if tick is None or tick <= 0 or value < 0 or not isfinite(value * tick):
+    if tick is None or value < 0 or not isfinite(value * tick):
         msg = "Device timing requires nonnegative values and a supported duration unit and scale."
         raise ValueError(msg)
     return value * tick
