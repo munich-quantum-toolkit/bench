@@ -38,8 +38,8 @@ def _operation(name: str, width: int | None, parameters: int) -> Mock:
     op.duration.return_value = op.fidelity.return_value = None
     op.sites.return_value = None
     op.query_custom_property.return_value = None
-    op.parameter_domain = Mock(return_value=[])
-    op.is_applicable_everywhere = Mock(return_value=None)
+    op.parameter_domain.return_value = []
+    op.is_applicable_everywhere.return_value = None
     return op
 
 
@@ -59,7 +59,7 @@ def _device(device_id: str, *ops: Mock, width: int) -> Mock:
         site.t2.return_value = None
     device.sites.return_value = sites
     device.coupling_map.return_value = None
-    device.is_fully_connected = Mock(return_value=None)
+    device.is_fully_connected.return_value = None
     device.operations.return_value = ops
     device.query_custom_property.return_value = None
     return device
@@ -260,7 +260,7 @@ def test_braket_placements(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr("importlib.metadata.version", Mock(return_value="1.0"))
     snapshot = runpy.run_path(str(_REFRESH))["_snapshot"]
     xx = _operation("xx", 2, 1)
-    device = _device("amazon.braket.aqt.ibex-q1", xx, width=12)
+    device = _device("amazon.braket.aqt.ibex-q1", xx, _operation("barrier", None, 0), width=12)
     device.is_fully_connected.return_value = True
     with pytest.raises(ValueError, match="Missing placement"):
         snapshot(device, "aqt_ibex_12", iqm=False)
@@ -268,6 +268,7 @@ def test_braket_placements(monkeypatch: pytest.MonkeyPatch) -> None:
     first, second = device.sites()[:2]
     xx.fidelity.side_effect = lambda sites=(): 0.99 if sites == (first, second) else None
     target = target_from_snapshot(snapshot(device, "aqt_ibex_12", iqm=False))
+    assert "barrier" in target.operation_names
     assert target["rxx"][0, 1].error == pytest.approx(0.01)
     assert target["rxx"][1, 0].error is None
     xx.sites.return_value = [first, second]
@@ -294,7 +295,12 @@ def test_invalid_snapshot(monkeypatch: pytest.MonkeyPatch) -> None:
             target_from_snapshot({**data, "coupling_map": [edge]})
     with pytest.raises(ValueError, match="explicit connections"):
         target_from_snapshot({**data, "coupling_map": None, "operations": {"cz": {"duration": None}}})
-    placements = data["operations"]["cz"]["placements"]
+    cz = data["operations"]["cz"]
+    with pytest.raises(ValueError, match="timing"):
+        target_from_snapshot({**data, "operations": {"cz": {**cz, "duration": -1}}})
+    with pytest.raises(ValueError, match="fidelity"):
+        target_from_snapshot({**data, "operations": {"cz": {**cz, "fidelity": 1.1}}})
+    placements = cz["placements"]
     with pytest.raises(ValueError, match="coupling"):
         target_from_snapshot({**data, "coupling_map": data["coupling_map"][1:]})
     placements.append(placements[0])

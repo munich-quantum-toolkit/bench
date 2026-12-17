@@ -82,7 +82,7 @@ def test_ibm_device_compilation(name: str) -> None:
         )
         for item in result.data
     )
-    assert result.count_ops().get("rzz", 0) == (2 if name.endswith("fractional") else 0)
+    assert ("rzz" in result.count_ops()) == name.endswith("fractional")
 
 
 def _measurement_probabilities(circuit: QuantumCircuit) -> dict[str, float]:
@@ -567,7 +567,7 @@ def test_native_compilation_preserves_logical_wires(ending: str, *, idle_qubit: 
 @pytest.mark.parametrize("mapped", [False, True])
 @pytest.mark.parametrize("symbolic", [False, True])
 def test_fractional_heron_mqt(*, mapped: bool, symbolic: bool) -> None:
-    """Core keeps numeric fractional entanglers and safely lowers unknown angles."""
+    """MQT Core folds numeric and symbolic rotations into the device angle range."""
     target = get_target_for_gateset("ibm_heron_fractional", 2)
     compile_circuit = get_benchmark_mapped if mapped else get_benchmark_native_gates
     theta = Parameter("theta")
@@ -576,13 +576,14 @@ def test_fractional_heron_mqt(*, mapped: bool, symbolic: bool) -> None:
         circuit = QuantumCircuit(2)
         circuit.rzz(parameter, 0, 1)
         result = compile_circuit(circuit, None, target, compiler="mqt", random_parameters=False)
-        assert all(
-            target.instruction_supported(item.operation.name, parameters=item.operation.params) for item in result.data
-        )
-        assert result.count_ops()["rzz"] == (2 if symbolic else 1)
+        assert result.count_ops()["rzz"] == 1
         for angle in angles if symbolic else (parameter,):
             bound_circuit = circuit.assign_parameters({theta: angle}) if symbolic else circuit
             bound_result = result.assign_parameters({theta: angle}) if symbolic else result
+            assert all(
+                target.instruction_supported(item.operation.name, parameters=item.operation.params)
+                for item in bound_result.data
+            )
             assert np.allclose(Operator.from_circuit(bound_result).data, Operator(bound_circuit).data)
 
 

@@ -47,7 +47,8 @@ your own Qiskit circuit.
 
 ## MQT Core compiler
 
-MQT Bench installs MQT Core from PyPI, using prebuilt wheels where available.
+This branch uses a development revision of MQT Core. Run `uv sync --locked` to
+build the pinned revision from source.
 
 ```python
 from mqt.bench import BenchmarkLevel, get_benchmark
@@ -86,7 +87,7 @@ For `compiler="mqt"`, use targets with a continuous synthesis basis, such as
 MQT Core output filenames contain `_mqt_`. Circuit metadata and QASM/QPY exports
 record the compiler version and requested options.
 
-[target compilation guide]: https://github.com/munich-quantum-toolkit/core/blob/v4.2.0/docs/mlir/target_compilation.md
+[target compilation guide]: https://github.com/munich-quantum-toolkit/core/blob/316c8aac538a9a4ee3182fa9e14efd536388ab72/docs/mlir/target_compilation.md
 
 ## QIR output
 
@@ -249,43 +250,41 @@ circuit = get_benchmark("ghz", BenchmarkLevel.MAPPED, 3, target=target)
 print(circuit.count_ops())
 ```
 
-The adapter reads hardware properties without submitting a job. It requires one
-site per qubit, numbered from zero. For each one- or two-qubit operation, the
-device must list the supported sites or declare that the operation applies
-everywhere. Full connectivity alone does not establish gate support. MQT Bench
-rejects placements that conflict with an explicit coupling map or placement
-flag.
+MQT Core reads the hardware with `CompilerTarget.from_device(device)` and
+exports it to Qiskit with `to_qiskit()`. No job is submitted. The target
+includes native gate placements, available calibration and angle bounds. Control
+flow and execution directives depend on the program format and are outside this
+hardware snapshot.
 
-MQT Bench converts durations to seconds and fidelities to errors. For each
-missing duration or error, it uses the device-wide value for that gate. Unknown
-values remain `None`. Virtual Z rotations on Forte and IBEX take zero time and
-have zero error when both values are missing.
+Use a gate-model device with one site per qubit numbered from zero. The driver
+must expose placement and parameter restrictions through standard QDMI
+properties. Drivers that encode restrictions only in custom metadata can produce
+incomplete targets. For Sirius, use the logical model above.
 
-MQT Bench checks angle restrictions and preserves directed connections. It
-recognizes the packaged device IDs for direct IQM and Amazon Braket. For a
-custom ID, pass `provider="iqm"` to treat direct IQM CZ gates as symmetric or
-`provider="braket"` to apply the virtual Z convention to IBEX and Forte. Braket
-Forte devices must report the ZZ angle limits `[0, pi/2]`. MQT Bench does not
-infer the provider from an ID prefix or a gate set.
+MQT Bench uses its native gate definitions for IonQ and fixed RX rotations for
+Rigetti. Direct IQM CZ links work in both directions. On Braket, virtual Z
+rotations on IBEX and Forte have zero duration and error when both values are
+missing. For custom device IDs, select these conventions explicitly with
+`provider="iqm"` or `provider="braket"`.
 
-The adapter rejects IQM `prx_12` and `measure_012` because they use a third
-energy level. For Sirius gate counts, use the logical model above.
-
-For a local IBM backend, install `ibm-qdmi[mock]`. The [IBM QDMI mock] runs on
-localhost and uses IBM Runtime's fake device data without an IBM account.
+Other local MQT Core models include `mqt.sc.ibm.heron`, `mqt.sc.ibm.nighthawk`,
+`mqt.sc.iqm.garnet` and `mqt.sc.iqm.emerald`. For a local [IBM QDMI mock],
+install `ibm-qdmi[mock]==1.1.1` and translate its connection options to the MQT
+Core session parameters.
 
 ```python
 from ibm.qdmi.mock import connection
 from mqt.bench.targets import get_target_for_qdmi
+from mqt.core.qdmi import CustomSessionParameter
 from mqt.core.qdmi.builtin_driver import open_device
 
-device = open_device("ibm.default", **connection("fake_aachen"))
-target = get_target_for_qdmi(device)
+options = connection("fake_aachen")  # or "fake_berlin"
+options["custom_parameters"] = {
+    CustomSessionParameter.CUSTOM1: options.pop("custom1"),
+    CustomSessionParameter.CUSTOM2: options.pop("custom2"),
+}
+target = get_target_for_qdmi(open_device("ibm.default", **options))
 ```
-
-You can also use `fake_berlin`. MQT Core includes local models of its own. Pass
-`mqt.sc.ibm.heron`, `mqt.sc.ibm.nighthawk`, `mqt.sc.iqm.garnet` or
-`mqt.sc.iqm.emerald` directly to `open_device()`.
 
 [Cepheus]: https://aws.amazon.com/blogs/quantum-computing/amazon-braket-launches-rigetti-cepheus-1-108q-superconducting-device/
 [fractional gates]: https://quantum.cloud.ibm.com/docs/en/guides/fractional-gates

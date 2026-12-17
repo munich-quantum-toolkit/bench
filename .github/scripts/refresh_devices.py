@@ -63,7 +63,7 @@ class CalibrationLossError(ValueError):
 
 def _bounded_rzz(op: Device.Operation, name: str) -> bool:
     """Only Forte's ZZ interval is supported among restricted gates."""
-    domain = getattr(op, "parameter_domain", list)()
+    domain = op.parameter_domain()
     if domain:
         bounded = domain == [[(0, pi / 2)]]
     else:
@@ -94,7 +94,7 @@ def _read_gate(
         msg = f"Unsupported QDMI signature for {name!r}."
         raise ValueError(msg)
     reported = op.sites()
-    everywhere = getattr(op, "is_applicable_everywhere", lambda: None)()
+    everywhere = op.is_applicable_everywhere()
     if reported is None:
         complete = homogeneous if everywhere is None else everywhere
         if not complete:
@@ -138,7 +138,7 @@ def _snapshot(device: Device, name: str, *, iqm: bool) -> Snapshot:
         msg = "Only devices with one regular site per qubit are supported."
         raise ValueError(msg)
     # The legacy marker guarantees both connectivity and operation scope.
-    all_to_all = getattr(device, "is_fully_connected", lambda: None)()
+    all_to_all = device.is_fully_connected()
     homogeneous = False
     if all_to_all is None:
         metadata = device.query_custom_property(CustomProperty.CUSTOM2, bytes)
@@ -185,7 +185,7 @@ def _snapshot(device: Device, name: str, *, iqm: bool) -> Snapshot:
                 or width
                 or (width == 0 and op.parameters_num())
                 or op.sites()
-                or getattr(op, "is_applicable_everywhere", lambda: None)() is False
+                or op.is_applicable_everywhere() is False
             ):
                 msg = f"Unsupported or duplicate QDMI directive {raw!r}."
                 raise ValueError(msg)
