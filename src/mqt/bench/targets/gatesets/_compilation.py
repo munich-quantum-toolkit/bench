@@ -38,6 +38,19 @@ def _copy_properties(placements: _Properties) -> _Properties:
     }
 
 
+def angle_bounds(target: Target) -> dict[str, list[tuple[float, float] | None]]:
+    """Read the bounds when copying operations into a fresh Qiskit target."""
+    if not target.has_angle_bounds():
+        return {}
+    # Qiskit exposes bounds only through its serialized target state.
+    state = target.__getstate__()["base"]
+    if "angle_bounds" in state:
+        return state["angle_bounds"]
+    return {
+        name: entry["angle_bounds"] for name, entry in state["gate_map"].items() if target.gate_has_angle_bounds(name)
+    }
+
+
 def prepare_target(target: Target, *, native_num_qubits: int | None = None) -> tuple[Target, PassManager | None]:
     """Optimize standard gates, then lower to IonQ or Rigetti native names.
 
@@ -79,19 +92,7 @@ def prepare_target(target: Target, *, native_num_qubits: int | None = None) -> t
             for qargs, calibration in target[alias].items():
                 standard_properties[standard_gate.name].setdefault(qargs, calibration)
 
-    angle_bounds = {}
-    if target.has_angle_bounds():
-        # Qiskit exposes bounds only through its serialized target state.
-        state = target.__getstate__()["base"]
-        if "angle_bounds" in state:
-            angle_bounds = state["angle_bounds"]
-        else:
-            angle_bounds = {
-                name: entry["angle_bounds"]
-                for name, entry in state["gate_map"].items()
-                if target.gate_has_angle_bounds(name)
-            }
-
+    limits = angle_bounds(target)
     if native:
         compilation_target = Target(num_qubits=native_num_qubits, description=target.description)
     else:
@@ -119,7 +120,7 @@ def prepare_target(target: Target, *, native_num_qubits: int | None = None) -> t
                     properties = _copy_properties(target[name])
                 elif None not in merged:
                     properties = _copy_properties(merged)
-            bounds = {"angle_bounds": angle_bounds[standard_name]} if standard_name in angle_bounds else {}
+            bounds = {"angle_bounds": limits[standard_name]} if standard_name in limits else {}
             compilation_target.add_instruction(operation, properties, name=standard_name, **bounds)
         if alias is None:
             continue
