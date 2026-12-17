@@ -166,12 +166,13 @@ def test_rigetti(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 @pytest.mark.parametrize("level", [BenchmarkLevel.NATIVEGATES, BenchmarkLevel.MAPPED])
-def test_fixed_rx_mirror(monkeypatch: pytest.MonkeyPatch, level: BenchmarkLevel) -> None:
-    """Mirror an X gate with only fixed half turns about X."""
+@pytest.mark.parametrize("angles", [(-pi, pi), (-pi / 2,)])
+def test_fixed_rx_mirror(monkeypatch: pytest.MonkeyPatch, level: BenchmarkLevel, angles: tuple[float, ...]) -> None:
+    """Mirror an X gate with only fixed half turns or a negative quarter turn."""
     operation = CompilerTarget.OperationCapability
     device = _device(
         monkeypatch,
-        *(operation("rx", 1, 1, fixed_parameters=[angle]) for angle in (-pi, pi)),
+        *(operation("rx", 1, 1, fixed_parameters=[angle]) for angle in angles),
         operation("rz", 1, 1),
         operation("cz", 2, 0, [[0, 1], [1, 0]]),
         operation("measure", 1, 0),
@@ -198,10 +199,11 @@ def test_fixed_rx_mirror(monkeypatch: pytest.MonkeyPatch, level: BenchmarkLevel)
         ({"sx": []}, 2.5),
         ({"sx": []}, -0.2),
         ({"sx": [], "rz": [[0]]}, 1.9),
+        ({"x": [[0]], "sx": [[0]], "rz": []}, 1.9),
     ],
 )
 @pytest.mark.parametrize("mirror", [False, True])
-def test_bounded_rzz_without_x(
+def test_bounded_rzz_corrections(
     monkeypatch: pytest.MonkeyPatch, gates: dict[str, list[list[int]]], angle: float, *, mirror: bool
 ) -> None:
     """Keep RZZ rotations in range even when local correction gates are missing."""
@@ -214,6 +216,9 @@ def test_bounded_rzz_without_x(
     )
     target = get_target_for_qdmi(device)
     circuit = QuantumCircuit(2)
+    if "x" in gates:
+        circuit.sx(0)
+        circuit.x(0)
     circuit.rzz(angle, 0, 1)
     result = get_benchmark(circuit, BenchmarkLevel.MAPPED, target=target, generate_mirror_circuit=mirror)
     if mirror:
@@ -258,6 +263,12 @@ def test_unsupported_rotations(monkeypatch: pytest.MonkeyPatch) -> None:
         get_target_for_qdmi(device)
     with pytest.raises(ValueError, match="Unsupported fixed RX angle"):
         get_target_for_qdmi(_device(monkeypatch, operation("rx", 1, 1, fixed_parameters=[0.1])))
+    with pytest.raises(ValueError, match="rxpi2"):
+        get_target_for_qdmi(
+            _device(
+                monkeypatch, operation("rxpi2", 1, 0, [[1]]), operation("rx", 1, 1, [[0]], fixed_parameters=[pi / 2])
+            )
+        )
     with pytest.raises(ValueError, match="bounded rotations"):
         get_target_for_qdmi(_device(monkeypatch, operation("rx", 1, 1, parameter_bounds=[(0.0, pi / 2)])))
     with pytest.raises(ValueError, match="single free phase"):

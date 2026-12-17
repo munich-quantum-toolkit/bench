@@ -17,6 +17,8 @@ from typing import TYPE_CHECKING, NamedTuple
 
 from qiskit.circuit import Gate, ParameterExpression, QuantumCircuit
 
+from .targets.gatesets._gates import gate_alias
+
 if TYPE_CHECKING:
     from qiskit.circuit import Instruction
     from qiskit.transpiler import Target
@@ -45,11 +47,7 @@ def _placements(target: Target) -> dict[tuple[int, ...], list[Instruction]]:
             if not target.instruction_supported(operation_name=name, parameters=gate.params):
                 continue
         if gate.name != name:
-            # Qiskit restores a standard gate's canonical name even if a target uses an alias.
-            alias = Gate(name, gate.num_qubits, gate.params)
-            alias.definition = QuantumCircuit(gate.num_qubits)
-            alias.definition.append(gate, range(gate.num_qubits))
-            gate = alias
+            gate = gate_alias(name, gate)
         locations = target[name]
         for sites in permutations(range(target.num_qubits), gate.num_qubits) if None in locations else locations:
             placements.setdefault(sites, []).append(gate)
