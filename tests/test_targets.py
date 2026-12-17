@@ -139,9 +139,10 @@ def test_dynamic_gateset_registration(monkeypatch: pytest.MonkeyPatch) -> None:
 
 @pytest.mark.parametrize("device_name", get_available_device_names())
 def test_get_device_immutability(device_name: str) -> None:
-    """Device lookups return independent targets."""
+    """Device lookups return independent targets and name lists."""
     device = get_device(device_name)
     device.description = "dummy_description"
+    assert device.description == "dummy_description"
 
     gate, qargs, properties = next(
         (gate, qargs, properties)
@@ -163,21 +164,29 @@ def test_get_device_immutability(device_name: str) -> None:
         operation.params[0] = 0.125
         assert [str(parameter) for parameter in device2.operation_from_name(name).params] == parameters
 
+    device_names = get_available_device_names()
+    device_names.append("dummy_devicename")
 
-@pytest.mark.parametrize("lookup", [get_available_device_names, get_available_gateset_names])
-def test_available_names_are_independent(lookup: Callable[[], list[str]]) -> None:
-    """Changing a name list leaves the registered names intact."""
-    names = lookup()
-    names.clear()
-    assert lookup()
+    device_names2 = get_available_device_names()
+    assert "dummy_devicename" not in device_names2
 
 
 @pytest.mark.parametrize("gateset_name", get_available_gateset_names())
 def test_get_gateset_immutability(gateset_name: str) -> None:
-    """Each lookup returns an independent list of basis gates."""
+    """Gate set lookups return independent gate lists and name lists."""
     gateset = get_gateset(gateset_name)
     gateset.append("dummy_gate")
-    assert "dummy_gate" not in get_gateset(gateset_name)
+    assert "dummy_gate" in gateset
+
+    gateset2 = get_gateset(gateset_name)
+    assert "dummy_gate" not in gateset2
+
+    gateset_names = get_available_gateset_names()
+    assert "dummy_gatesetname" not in gateset_names
+    gateset_names.append("dummy_gatesetname")
+
+    gateset_names2 = get_available_gateset_names()
+    assert "dummy_gatesetname" not in gateset_names2
 
 
 @pytest.mark.parametrize("gateset_name", get_available_gateset_names())
