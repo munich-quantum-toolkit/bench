@@ -37,7 +37,6 @@ def _native_target(target: Target, *, symmetric_cz: bool, virtual_rz: bool) -> T
     result = Target(
         description=target.description, num_qubits=target.num_qubits, qubit_properties=target.qubit_properties
     )
-    parameters: dict[str, Parameter] = {}
     for name in target.operation_names:
         gate = target.operation_from_name(name)
         if isinstance(gate, type):
@@ -45,12 +44,7 @@ def _native_target(target: Target, *, symmetric_cz: bool, virtual_rz: bool) -> T
             continue
         properties = target[name]
         alias = name
-        if name in {"gpi", "gpi2"}:
-            if gate.num_qubits != 1 or len(gate.params) != 1:
-                msg = f"Expected a single free phase for {name}."
-                raise ValueError(msg)
-            gate = target_instruction(name, parameters)
-        elif isinstance(gate, RXGate) and not gate.is_parameterized():
+        if isinstance(gate, RXGate) and not gate.is_parameterized():
             angle = gate.params[0]
             if angle not in _RX_NAMES:
                 msg = f"Unsupported fixed RX angle {angle}."
@@ -75,9 +69,7 @@ def _native_target(target: Target, *, symmetric_cz: bool, virtual_rz: bool) -> T
             else InstructionProperties(duration=0, error=0)
             for site, props in rz.items()
         }
-        gate = (
-            target.operation_from_name("rz") if "rz" in target.operation_names else target_instruction("rz", parameters)
-        )
+        gate = target.operation_from_name("rz") if "rz" in target.operation_names else target_instruction("rz", {})
         result.add_instruction(gate, placements)
     return result
 
@@ -129,12 +121,15 @@ def get_target_for_qdmi(
     for gate in target.operations:
         if isinstance(gate, type) or (fixed_rx and isinstance(gate, RXGate)):
             continue
+        if gate.name in {"gpi", "gpi2"} and (gate.num_qubits != 1 or len(gate.params) != 1):
+            msg = f"Expected a single free phase for {gate.name}."
+            raise ValueError(msg)
         if any(not isinstance(param, Parameter) for param in gate.params):
             msg = f"Unsupported fixed parameters for {gate.name!r}."
             raise ValueError(msg)
     if device.id in _RIGETTI and not fixed_rx:
         msg = "Rigetti requires a QDMI driver that reports the fixed RX angles."
         raise ValueError(msg)
-    if fixed_rx or names & {"gpi", "gpi2"} or virtual_rz or (iqm and "cz" in names):
+    if fixed_rx or virtual_rz or (iqm and "cz" in names):
         return _native_target(target, symmetric_cz=iqm, virtual_rz=virtual_rz)
     return target

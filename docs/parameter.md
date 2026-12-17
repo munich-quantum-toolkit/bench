@@ -19,9 +19,10 @@ your own Qiskit circuit.
 - **`level` and `target`**: Choose one of the four {doc}`abstraction_levels`.
   `BenchmarkLevel.ALG` returns the algorithmic circuit. `BenchmarkLevel.INDEP`
   optimizes without a hardware target. `BenchmarkLevel.NATIVEGATES` and
-  `BenchmarkLevel.MAPPED` both require a Qiskit `Target`. Native compilation
-  uses its instructions across the circuit width. Mapped compilation also uses
-  its physical qubits and connectivity.
+  `BenchmarkLevel.MAPPED` require a Qiskit `Target` or an open
+  [QDMI device](#qdmi-devices). Native compilation uses its instructions across
+  the circuit width. Mapped compilation also uses its physical qubits and
+  connectivity.
 - **`compiler`** selects `"qiskit"` (default) or `"mqt"` at compilation levels.
 - **`opt_level`** sets the Qiskit optimization level from 0 to 3 (default 2).
 - **`compiler_options`** accepts MQT Core `CompilationOptions` with
@@ -88,7 +89,7 @@ For `compiler="mqt"`, use targets with a continuous synthesis basis, such as
 MQT Core output filenames contain `_mqt_`. Circuit metadata and QASM/QPY exports
 record the compiler version and requested options.
 
-[target compilation guide]: https://github.com/munich-quantum-toolkit/core/blob/68812111625b71a0522c244309218bd34e03cdda/docs/mlir/target_compilation.md
+[target compilation guide]: https://github.com/munich-quantum-toolkit/core/blob/8dafb0557e20725cec09a84f6eec951a99c6c4a4/docs/mlir/target_compilation.md
 
 ## QIR output
 
@@ -237,25 +238,24 @@ resonator. Use IQM's transpiler to insert them before execution.
 
 ### QDMI devices
 
-To map a circuit to a gate-model device you opened through QDMI, pass the device
-to `get_target_for_qdmi()`. This example uses a local model from MQT Core.
+Pass an open gate-model device directly as `target` at the native or mapped
+level. This example uses a local model from MQT Core.
 
 ```{code-cell} ipython3
 from mqt.bench import BenchmarkLevel, get_benchmark
-from mqt.bench.targets import get_target_for_qdmi
 from mqt.core.qdmi.builtin_driver import open_device
 
 device = open_device("mqt.sc.default")
-target = get_target_for_qdmi(device)
-circuit = get_benchmark("ghz", BenchmarkLevel.MAPPED, 3, target=target)
+circuit = get_benchmark("ghz", BenchmarkLevel.MAPPED, 3, target=device)
 print(circuit.count_ops())
 ```
 
-MQT Core reads the hardware with `CompilerTarget.from_device(device)` and
-exports it to Qiskit with `to_qiskit()`. No job is submitted. The target
-includes native gate placements, available calibration and angle bounds. Control
-flow and execution directives depend on the program format and are outside this
-hardware snapshot.
+MQT Bench reads a fresh hardware snapshot for each call and submits no job. To
+reuse the same snapshot across benchmarks, call
+`mqt.bench.targets.get_target_for_qdmi(device)` once and pass the resulting
+Qiskit target to `get_benchmark`. The target includes native gate placements,
+available calibration and angle bounds. Control flow and execution directives
+depend on the program format and are outside this hardware snapshot.
 
 MQT Core checks each site for single-qubit calibration. For a global two-qubit
 gate without a placement list, pass `include_implicit_pairs=True` to
@@ -273,15 +273,18 @@ device lacks the single-qubit gates needed to fold an angle into this range, MQT
 Bench splits the rotation into several supported RZZ gates. It rejects other
 parameter restrictions because Qiskit can emit unsupported angles.
 
-MQT Bench uses its native gate definitions for IonQ. Direct IQM CZ links work in
+MQT Bench uses MQT Core's gate definitions for IonQ. Direct IQM CZ links work in
 both directions. On Braket, virtual Z rotations on IBEX and Forte have zero
 duration and error when both values are missing. For custom device IDs, select
 these conventions explicitly with `provider="iqm"` or `provider="braket"`.
 
 Other local MQT Core models include `mqt.sc.ibm.heron`, `mqt.sc.ibm.nighthawk`,
-`mqt.sc.iqm.garnet` and `mqt.sc.iqm.emerald`. For a local [IBM QDMI mock],
-install `ibm-qdmi[mock]==1.1.1` and translate its connection options to the MQT
-Core session parameters.
+`mqt.sc.iqm.garnet` and `mqt.sc.iqm.emerald`. Use `compiler="qiskit"` for
+targets from `open_ddsim_device()`. MQT Core cannot yet reimport all of DDSIM's
+controlled gates from a Qiskit target.
+
+For a local [IBM QDMI mock], install `ibm-qdmi[mock]==1.1.1` and translate its
+connection options to the MQT Core session parameters.
 
 ```python
 from ibm.qdmi.mock import connection
