@@ -11,6 +11,7 @@
 from __future__ import annotations
 
 import json
+from copy import copy
 from functools import cache
 from importlib.resources import files
 from itertools import permutations
@@ -25,6 +26,9 @@ from ..gatesets._gates import target_instruction
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
+    from typing import TypeVar
+
+    _Property = TypeVar("_Property", bound=InstructionProperties | None)
 
 
 class Site(TypedDict):
@@ -144,6 +148,11 @@ def _uniform_sites(data: Snapshot, width: int) -> Iterable[tuple[int, ...]]:
     return ((a, b) for a, b in edges)
 
 
+def add_reverse_cz(properties: dict[tuple[int, ...], _Property]) -> None:
+    """Mirror IQM CZ links without sharing calibration or replacing a reported direction."""
+    properties.update({pair[::-1]: copy(value) for pair, value in properties.items() if pair[::-1] not in properties})
+
+
 def _instruction_properties(
     data: Snapshot, op: Operation, width: int, tick: float | None, estimate: InstructionProperties | None
 ) -> dict[tuple[int, ...], InstructionProperties]:
@@ -160,9 +169,7 @@ def _instruction_properties(
             raise ValueError(msg)
         result[sites] = _properties(placement, tick, defaults)
     if op.get("symmetric"):
-        for sites, properties in list(result.items()):
-            if sites[::-1] not in result:
-                result[sites[::-1]] = InstructionProperties(duration=properties.duration, error=properties.error)
+        add_reverse_cz(result)
     if not result:
         msg = "An operation must have at least one valid placement."
         raise ValueError(msg)

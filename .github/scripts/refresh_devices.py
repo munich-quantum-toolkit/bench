@@ -16,7 +16,7 @@ import os
 from datetime import UTC, datetime
 from importlib.metadata import version
 from itertools import permutations
-from math import perm, pi
+from math import perm
 from pathlib import Path
 from sys import float_info
 from typing import TYPE_CHECKING
@@ -34,6 +34,7 @@ from mqt.bench.targets.devices._snapshot import (  # ruff:ignore[import-private-
     provider_snapshot,
     target_from_snapshot,
 )
+from mqt.bench.targets.gatesets._compilation import RZZ_INTERVAL  # ruff:ignore[import-private-name]
 from mqt.bench.targets.gatesets._gates import FIXED_RX, target_instruction  # ruff:ignore[import-private-name]
 
 if TYPE_CHECKING:
@@ -69,7 +70,7 @@ def _bounded_rzz(op: Device.Operation, name: str, free_params: int) -> bool:
         # A single fully open alternative admits every parameter tuple.
         if [(-float_info.max, float_info.max)] * free_params in domain:
             return False
-        bounded = domain == [[(0, pi / 2)]]
+        bounded = domain == [[RZZ_INTERVAL]]
     else:
         # Older drivers describe the same interval in CUSTOM2.
         raw = op.query_custom_property(CustomProperty.CUSTOM2, bytes)
@@ -79,7 +80,7 @@ def _bounded_rzz(op: Device.Operation, name: str, free_params: int) -> bool:
         bounded = (
             isinstance(metadata, dict)
             and metadata.get("schema") == "mqt.operation-parameters.v1"
-            and metadata.get("alternatives") == [{"bounds": [[0, pi / 2]]}]
+            and metadata.get("alternatives") == [{"bounds": [list(RZZ_INTERVAL)]}]
         )
     if name != "rzz" or not bounded:
         msg = f"Unsupported parameter domain for {op.name()!r}."
@@ -120,7 +121,7 @@ def _read_gate(
 
     operation: Operation = {"source_name": op.name(), "duration": op.duration(), "fidelity": op.fidelity()}
     if _bounded_rzz(op, name, free_params):
-        operation["angle_bounds"] = [(0, pi / 2)]
+        operation["angle_bounds"] = [RZZ_INTERVAL]
     # Even globally supported gates can carry site-specific calibrations.
     placements = [
         Placement(sites=[s.index() for s in args], duration=op.duration(args), fidelity=op.fidelity(args))
