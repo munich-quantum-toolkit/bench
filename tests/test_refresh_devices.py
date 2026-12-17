@@ -90,12 +90,18 @@ def test_iqm_refresh(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     cz.sites.return_value = [site for a, b in reversed(local.coupling_map() or []) for site in (b, a)]
     cz.duration.return_value = None
     cz.fidelity.side_effect = lambda sites=(): 0.99 if sites else None
-    device.operations.return_value = [cz, *(op for op in local.operations() if op.name() != "cz")]
+    device.operations.return_value = [
+        cz,
+        *(op for op in local.operations() if op.name() != "cz"),
+        _operation("cc_prx", 1, 2),
+        _operation("measure_ff", 1, 0),
+    ]
     name = "iqm_crystal_20"
     baseline = get_device(name)
     data = json.loads(capture(name, "iqm"))
     assert data["source"]["calibration_set_id"] == "calibration-id"
     assert "if_else" not in data
+    assert not {"cc_prx", "measure_ff"} & data["operations"].keys()
     assert data["operations"]["cz"]["placements"][0]["duration"] is None
     reports[name] = data
     target = get_device(name)
@@ -209,6 +215,12 @@ def test_braket_refresh(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None
     for name in ("aqt_ibex_12", *forte_ids):
         assert all(p.duration == p.error == 0 for p in get_device(name)["rz"].values())
 
+    # IBEX must advertise RZ even on the first refresh, before a prior report exists.
+    ibex_gates = ibex.operations()
+    ibex.operations.return_value = [op for op in ibex_gates if op is not rz]
+    with pytest.raises(ValueError, match="width and native gates"):
+        runpy.run_path(str(_REFRESH), run_name="__main__")
+    ibex.operations.return_value = ibex_gates
     refresh = runpy.run_path(str(_REFRESH), run_name="__main__")
     data = read_report("aqt_ibex_12")
     assert data is not None
@@ -224,7 +236,10 @@ def test_braket_refresh(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None
         report = read_report(name)
         assert report is not None
         assert report["source"]["device_id"] == device_id
-        assert get_device(name).gate_has_angle_bounds("rzz")
+        assert "rz" not in report["operations"]
+        forte = get_device(name)
+        assert forte.gate_has_angle_bounds("rzz")
+        assert all(p.duration == p.error == 0 for p in forte["rz"].values())
     assert "ionq_forte_36 now restricts RZZ to [0, π/2]" in summary.read_text(encoding="utf-8")
 
     # Explicit RZ placements must cover every site that had a virtual rotation.

@@ -74,7 +74,6 @@ class Snapshot(TypedDict):
     operations: dict[str, Operation]
     if_else: NotRequired[bool]
     barrier: NotRequired[bool]
-    virtual_rz: NotRequired[bool]
 
 
 # QDMI uses case-sensitive ASCII symbols for SI units, including "us" for microseconds.
@@ -201,8 +200,9 @@ def target_from_snapshot(data: Snapshot, *, model: Snapshot | None = None) -> Ta
         ]
     target = Target(description=data["name"], num_qubits=data["num_qubits"], qubit_properties=qubit_properties)
     operations = data["operations"]
-    if data.get("virtual_rz") and "rz" not in operations:
-        operations = {**operations, "rz": Operation(duration=None, error=None)}
+    if model is not None and model["name"] in {"ionq_forte_36", "ionq_forte_enterprise_36"} and "rz" not in operations:
+        # Braket can omit Forte's virtual RZ. The catalog supplies its zero duration and error.
+        operations = {**operations, "rz": Operation(duration=None)}
     parameters: dict[str, Parameter] = {}
     model_tick = _tick(model) if model is not None else None
     for name, op in operations.items():
@@ -223,10 +223,6 @@ def target_from_snapshot(data: Snapshot, *, model: Snapshot | None = None) -> Ta
             ordered = {qargs: properties.pop(qargs) for qargs in order if qargs in properties}
             ordered.update(sorted(properties.items()))
             properties = ordered
-        if name == "rz" and data.get("virtual_rz"):
-            for value in properties.values():
-                if value.duration is None and value.error is None:
-                    value.duration = value.error = 0
         target.add_instruction(instruction, properties, name=name, angle_bounds=op.get("angle_bounds"))
     if data.get("if_else") or (model is not None and model.get("if_else")):
         target.add_instruction(IfElseOp, name="if_else")

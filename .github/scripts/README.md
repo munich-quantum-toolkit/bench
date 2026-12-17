@@ -46,7 +46,12 @@ device-wide values for that gate. The offline model uses catalog estimates only
 for durations and errors that remain unknown. Both pinned providers omit gate
 durations. For seeded routing, MQT Bench keeps the catalog placement order and
 appends new placements sorted by qubit indices. The offline IQM model adds
-classical control (`if_else`) and treats CZ gates as bidirectional.
+classical control (`if_else`) and treats CZ gates as bidirectional. Like MQT
+Core, the release tool skips IQM's `cc_prx` and `measure_ff` feedback
+operations.
+
+Braket may omit virtual Z rotations on Forte and Forte Enterprise. The catalog
+supplies those rotations with zero duration and error. IBEX must report RZ.
 
 Review the capture summary linked in the PR. A new RZZ angle limit of `[0, π/2]`
 radians on Forte can change gate counts when the compiler folds angles into this

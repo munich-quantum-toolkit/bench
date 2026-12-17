@@ -175,6 +175,9 @@ def _snapshot(device: Device, name: str, *, iqm: bool) -> Snapshot:
     operations = data["operations"]
     for op in device.operations():
         raw = op.name()
+        if iqm and raw in {"cc_prx", "measure_ff"}:
+            # MQT Core omits IQM feedback primitives from hardware targets.
+            continue
         if raw in {"prx_12", "measure_012"}:
             msg = f"IQM operation {raw!r} uses a third energy level."
             raise ValueError(msg)
@@ -198,13 +201,9 @@ def _snapshot(device: Device, name: str, *, iqm: bool) -> Snapshot:
         operations[gate] = _read_gate(op, gate, sites, all_to_all=all_to_all, homogeneous=homogeneous)
         if iqm and gate == "cz":
             operations[gate]["symmetric"] = True
-    if not iqm:
-        forte = {"gpi", "gpi2", "rzz"} <= operations.keys()
-        if forte and "angle_bounds" not in operations["rzz"]:
-            msg = f"Missing Forte ZZ parameter domain on {device.id!r}."
-            raise ValueError(msg)
-        if forte or {"r", "rxx", "rz"} <= operations.keys():
-            data["virtual_rz"] = True
+    if not iqm and {"gpi", "gpi2", "rzz"} <= operations.keys() and "angle_bounds" not in operations["rzz"]:
+        msg = f"Missing Forte ZZ parameter domain on {device.id!r}."
+        raise ValueError(msg)
     return data
 
 
@@ -289,13 +288,8 @@ def capture(name: str, provider: Literal["iqm", "braket"]) -> str:
     _validate_refresh(model, get_device(name))
     previous = provider_snapshot(name)
     if previous is not None:
-        # Catalog estimates and virtual rotations can hide lost measurements.
-        # The offline targets already carry the provider's angle bounds.
-        _validate_refresh(
-            target_from_snapshot({**data, "virtual_rz": False}),
-            target_from_snapshot({**previous, "virtual_rz": False}),
-            report=data,
-        )
+        # Compare raw reports because catalog estimates can hide lost measurements.
+        _validate_refresh(target_from_snapshot(data), target_from_snapshot(previous), report=data)
     get_benchmark("ghz", BenchmarkLevel.MAPPED, 3, target=model)
     return payload
 
