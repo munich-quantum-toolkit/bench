@@ -87,7 +87,8 @@ def test_forte(monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch,
         operation("gpi", 1, 1),
         operation("gpi2", 1, 1),
-        operation("zz", 2, 1, parameter_bounds=[(0.0, pi / 2)]),
+        operation("zz", 2, 1, [[0, 1]], fidelity=0.98, parameter_bounds=[(0.0, pi / 2)]),
+        operation("zz", 2, 1, [[1, 0]], fidelity=0.99, parameter_bounds=[(0.0, pi / 2)]),
     )
     assert "rz" not in get_target_for_qdmi(device).operation_names
     target = get_target_for_qdmi(device, provider="braket")
@@ -96,6 +97,8 @@ def test_forte(monkeypatch: pytest.MonkeyPatch) -> None:
         rotations.append(target.operation_from_name(name), [0])
     assert rotations.num_parameters == 1
     assert target["rz"][0,].duration == target["rz"][0,].error == 0
+    assert target["rzz"][0, 1].error == pytest.approx(0.02)
+    assert target["rzz"][1, 0].error == pytest.approx(0.01)
     assert not target.instruction_supported("rzz", (0, 1), parameters=[pi])
     circuit = get_benchmark("ghz", BenchmarkLevel.MAPPED, 2, target=target)
     assert set(circuit.count_ops()) <= {"gpi", "gpi2", "rzz", "rz", "measure", "barrier"}
@@ -127,34 +130,21 @@ def test_rigetti(monkeypatch: pytest.MonkeyPatch) -> None:
     assert set(circuit.count_ops()) <= set(target.operation_names) | {"barrier"}
 
 
-def test_bounded_rzz_without_x(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Two SX gates can flip the sign of a bounded rotation on a device without X."""
+@pytest.mark.parametrize(("gates", "angle"), [(("sx", "rz"), -0.2), (("rz",), -0.2), (("sx",), 2.5)])
+def test_bounded_rzz_without_x(monkeypatch: pytest.MonkeyPatch, gates: tuple[str, ...], angle: float) -> None:
+    """Keep RZZ rotations in range even when local correction gates are missing."""
     operation = CompilerTarget.OperationCapability
     device = _device(
         monkeypatch,
-        operation("sx", 1, 0),
-        operation("rz", 1, 1),
+        *(operation(name, 1, int(name == "rz")) for name in gates),
         operation("rzz", 2, 1, parameter_bounds=[(0, pi / 2)]),
     )
     target = get_target_for_qdmi(device)
     circuit = QuantumCircuit(2)
-    circuit.rzz(-0.2, 0, 1)
+    circuit.rzz(angle, 0, 1)
     result = get_benchmark(circuit, BenchmarkLevel.MAPPED, target=target)
     assert all(target.instruction_supported(item.name, parameters=item.operation.params) for item in result.data)
     assert Operator.from_circuit(result) == Operator(circuit)
-
-
-@pytest.mark.parametrize(("gate", "angle", "missing"), [("rz", -0.2, "X or SX"), ("sx", 2.5, "RZ")])
-def test_missing_rzz_correction(monkeypatch: pytest.MonkeyPatch, gate: str, angle: float, missing: str) -> None:
-    """Report a missing correction gate only when the angle needs it."""
-    operation = CompilerTarget.OperationCapability
-    device = _device(
-        monkeypatch, operation(gate, 1, int(gate == "rz")), operation("rzz", 2, 1, parameter_bounds=[(0, pi / 2)])
-    )
-    circuit = QuantumCircuit(2)
-    circuit.rzz(angle, 0, 1)
-    with pytest.raises(ValueError, match=missing):
-        get_benchmark(circuit, BenchmarkLevel.MAPPED, target=get_target_for_qdmi(device))
 
 
 def test_missing_braket_domain(monkeypatch: pytest.MonkeyPatch) -> None:

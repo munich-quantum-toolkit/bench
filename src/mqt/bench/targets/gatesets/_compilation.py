@@ -11,7 +11,7 @@
 from __future__ import annotations
 
 from copy import deepcopy
-from math import atan, pi, remainder, tan
+from math import atan, ceil, pi, remainder, tan
 from typing import TYPE_CHECKING
 
 from qiskit import QuantumCircuit
@@ -30,6 +30,9 @@ if TYPE_CHECKING:
     _Properties = dict[tuple[int, ...] | None, InstructionProperties | None]
 
 
+RZZ_INTERVAL = (0.0, pi / 2)
+
+
 def _copy_properties(placements: _Properties) -> _Properties:
     """Reuse immutable site tuples and copy only mutable calibration data."""
     return {
@@ -38,7 +41,7 @@ def _copy_properties(placements: _Properties) -> _Properties:
     }
 
 
-def angle_bounds(target: Target) -> dict[str, list[tuple[float, float] | None]]:
+def _angle_bounds(target: Target) -> dict[str, list[tuple[float, float] | None]]:
     """Read the bounds when copying operations into a fresh Qiskit target."""
     if not target.has_angle_bounds():
         return {}
@@ -92,7 +95,7 @@ def prepare_target(target: Target, *, native_num_qubits: int | None = None) -> t
             for qargs, calibration in target[alias].items():
                 standard_properties[standard_gate.name].setdefault(qargs, calibration)
 
-    limits = angle_bounds(target)
+    limits = _angle_bounds(target)
     if native:
         compilation_target = Target(num_qubits=native_num_qubits, description=target.description)
     else:
@@ -146,7 +149,7 @@ def add_fractional_gates(target: Target) -> None:
     """Add fractional gates on Heron's existing sites and couplings."""
     theta = Parameter("theta")
     target.add_instruction(RXGate(theta), _copy_properties(target["sx"]))
-    target.add_instruction(RZZGate(theta), _copy_properties(target["cz"]), angle_bounds=[(0, pi / 2)])
+    target.add_instruction(RZZGate(theta), _copy_properties(target["cz"]), angle_bounds=[RZZ_INTERVAL])
 
 
 def configure_fractional_angles(manager: PassManager, target: Target) -> None:
@@ -155,40 +158,44 @@ def configure_fractional_angles(manager: PassManager, target: Target) -> None:
         "rzz" not in target.operation_names
         or not isinstance(target.operation_from_name("rzz"), RZZGate)
         or not target.gate_has_angle_bounds("rzz")
-        or not all(target.supported_angle_bound("rzz", [angle]) for angle in (0, pi / 2))
+        or not all(target.supported_angle_bound("rzz", [angle]) for angle in RZZ_INTERVAL)
     ):
         return
+
+    def flips(qubits: list[int]) -> list[tuple[Gate, int]]:
+        # Conjugating either endpoint reverses the sign. Prefer X over two SX gates.
+        for gate, count in ((XGate(), 1), (SXGate(), 2)):
+            for index, site in enumerate(qubits):
+                if target.instruction_supported(gate.name, (site,)):
+                    return [(gate, index)] * count
+        return []
 
     def fold(angles: list[float], qubits: list[int]) -> DAGCircuit:
         # Reduce modulo 4*pi without losing precision for large angles.
         angle = 4 * atan(tan(angles[0] / 4))
         folded = remainder(angle, pi)
         turns = round((angle - folded) / pi)
+        corrections = flips(qubits) if folded < 0 else []
+        if (folded < 0 and not corrections) or (
+            turns % 2 and not all(target.instruction_supported("rz", (site,), parameters=[pi]) for site in qubits)
+        ):
+            # Without local corrections, split the positive angle into native rotations.
+            # Adding 2*pi to an RZZ angle changes its global phase by pi.
+            circuit = QuantumCircuit(2, global_phase=pi if angle < 0 else 0)
+            angle %= 2 * pi
+            parts = ceil(angle / RZZ_INTERVAL[1])
+            for _ in range(parts):
+                circuit.rzz(angle / parts, 0, 1)
+            return circuit.to_dag()
+
         circuit = QuantumCircuit(2, global_phase=turns * pi / 2)
-
-        def flip() -> None:
-            # Conjugating either endpoint reverses the sign of the rotation.
-            for index, site in enumerate(qubits):
-                if target.instruction_supported("x", (site,)):
-                    circuit.x(index)
-                    return
-                if target.instruction_supported("sx", (site,)):
-                    circuit.sx(index)
-                    circuit.sx(index)
-                    return
-            msg = "Folding a negative RZZ angle requires X or SX on either endpoint."
-            raise ValueError(msg)
-
-        if folded < 0:
-            flip()
+        for gate, index in corrections:
+            circuit.append(gate, [index])
         if folded:
             circuit.rzz(abs(folded), 0, 1)
-        if folded < 0:
-            flip()
+        for gate, index in corrections:
+            circuit.append(gate, [index])
         if turns % 2:
-            if not all(target.instruction_supported("rz", (site,), parameters=[pi]) for site in qubits):
-                msg = "Folding an odd multiple of pi out of RZZ requires RZ(pi) on both endpoints."
-                raise ValueError(msg)
             circuit.rz(pi, 0)
             circuit.rz(pi, 1)
         return circuit.to_dag()
