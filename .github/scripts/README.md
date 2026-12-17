@@ -57,9 +57,10 @@ override. Review the diff and run the test suite before merging.
 
 ## Diagnose a failed refresh
 
-If the refresh fails, reproduce the query in a trusted local environment with
-the same provider access. Select `iqm` or `braket` and a new directory. Keep
-diagnostic output private.
+The workflow summary lists each device before the query starts. If a query
+fails, use the last device name to identify the affected model. Reproduce the
+query in a trusted local environment with the same provider access. Select `iqm`
+or `braket` and a new directory. Keep diagnostic output private.
 
 ```sh
 uv run --locked --group snapshots python .github/scripts/refresh_devices.py iqm /tmp/iqm-snapshots

@@ -208,9 +208,11 @@ duration and error for the selected qubits. For missing values it tries the
 provider's device-wide values for that gate, then the catalog estimates. Unknown
 values remain `None`.
 
-The Amazon Braket report for Forte limits RZZ angles to `[0, pi/2]`. Check
-`target.gate_has_angle_bounds("rzz")` when comparing results across releases.
-Folding angles into this interval can add single-qubit gates.
+Forte and Forte Enterprise share a gate set. The catalog limits RZZ angles to
+`[0, pi/2]` only for Forte Enterprise. A Braket report applies that limit to
+Forte as well. Check `target.gate_has_angle_bounds("rzz")` when comparing
+results across releases. Folding angles into this interval can add single-qubit
+gates.
 
 | Device                     | Architecture                  |
 | -------------------------- | ----------------------------- |

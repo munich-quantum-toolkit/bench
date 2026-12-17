@@ -363,9 +363,11 @@ def test_invalid_snapshot() -> None:
     with pytest.raises(ValueError, match="qubit indices"):
         target_from_snapshot(data)
     data["sites"][0]["index"] = 0
-    for edge in ([0, 0], [0, data["num_qubits"]]):
+    for edge in ([0], [0, 0], [0, data["num_qubits"]]):
         with pytest.raises(ValueError, match="coupling"):
             target_from_snapshot({**data, "coupling_map": [edge]})
+    with pytest.raises(ValueError, match="explicit connections"):
+        target_from_snapshot({**data, "coupling_map": None, "operations": {"cz": {"duration": None}}})
     placements = data["operations"]["cz"]["placements"]
     with pytest.raises(ValueError, match="coupling"):
         target_from_snapshot({**data, "coupling_map": data["coupling_map"][1:]})

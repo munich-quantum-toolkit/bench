@@ -150,6 +150,7 @@ def main() -> None:
     batch = {}
     losses = []
     for name in _DEVICES[args.provider]:
+        _report(f"Reading `{name}`.")
         try:
             batch[name] = capture(name, args.provider)
         except CalibrationLossError as exc:
