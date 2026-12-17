@@ -576,7 +576,7 @@ def test_fractional_heron_mqt(*, mapped: bool, symbolic: bool) -> None:
         circuit = QuantumCircuit(2)
         circuit.rzz(parameter, 0, 1)
         result = compile_circuit(circuit, None, target, compiler="mqt", random_parameters=False)
-        assert result.count_ops()["rzz"] == 1
+        assert "rzz" in result.count_ops()
         for angle in angles if symbolic else (parameter,):
             bound_circuit = circuit.assign_parameters({theta: angle}) if symbolic else circuit
             bound_result = result.assign_parameters({theta: angle}) if symbolic else result

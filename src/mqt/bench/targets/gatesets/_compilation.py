@@ -152,26 +152,43 @@ def add_fractional_gates(target: Target) -> None:
 def configure_fractional_angles(manager: PassManager, target: Target) -> None:
     """Legalize numeric RZZ angles using Qiskit's local wrapping registry."""
     if (
-        not {"x", "rz", "rzz"}.issubset(target.operation_names)
+        "rzz" not in target.operation_names
         or not isinstance(target.operation_from_name("rzz"), RZZGate)
         or not target.gate_has_angle_bounds("rzz")
         or not all(target.supported_angle_bound("rzz", [angle]) for angle in (0, pi / 2))
     ):
         return
 
-    def fold(angles: list[float], _qubits: list[int]) -> DAGCircuit:
+    def fold(angles: list[float], qubits: list[int]) -> DAGCircuit:
         # Reduce modulo 4*pi without losing precision for large angles.
         angle = 4 * atan(tan(angles[0] / 4))
         folded = remainder(angle, pi)
         turns = round((angle - folded) / pi)
         circuit = QuantumCircuit(2, global_phase=turns * pi / 2)
+
+        def flip() -> None:
+            # Conjugating either endpoint reverses the sign of the rotation.
+            for index, site in enumerate(qubits):
+                if target.instruction_supported("x", (site,)):
+                    circuit.x(index)
+                    return
+                if target.instruction_supported("sx", (site,)):
+                    circuit.sx(index)
+                    circuit.sx(index)
+                    return
+            msg = "Folding a negative RZZ angle requires X or SX on either endpoint."
+            raise ValueError(msg)
+
         if folded < 0:
-            circuit.x(0)
+            flip()
         if folded:
             circuit.rzz(abs(folded), 0, 1)
         if folded < 0:
-            circuit.x(0)
+            flip()
         if turns % 2:
+            if not all(target.instruction_supported("rz", (site,), parameters=[pi]) for site in qubits):
+                msg = "Folding an odd multiple of pi out of RZZ requires RZ(pi) on both endpoints."
+                raise ValueError(msg)
             circuit.rz(pi, 0)
             circuit.rz(pi, 1)
         return circuit.to_dag()

@@ -87,7 +87,7 @@ For `compiler="mqt"`, use targets with a continuous synthesis basis, such as
 MQT Core output filenames contain `_mqt_`. Circuit metadata and QASM/QPY exports
 record the compiler version and requested options.
 
-[target compilation guide]: https://github.com/munich-quantum-toolkit/core/blob/316c8aac538a9a4ee3182fa9e14efd536388ab72/docs/mlir/target_compilation.md
+[target compilation guide]: https://github.com/munich-quantum-toolkit/core/blob/17a7ee1c9b37f3cbc9a87585950c929b3341ed07/docs/mlir/target_compilation.md
 
 ## QIR output
 
@@ -250,11 +250,14 @@ must expose placement and parameter restrictions through standard QDMI
 properties. Drivers that encode restrictions only in custom metadata can produce
 incomplete targets. For Sirius, use the logical model above.
 
-MQT Bench uses its native gate definitions for IonQ and fixed RX rotations for
-Rigetti. Direct IQM CZ links work in both directions. On Braket, virtual Z
-rotations on IBEX and Forte have zero duration and error when both values are
-missing. For custom device IDs, select these conventions explicitly with
-`provider="iqm"` or `provider="braket"`.
+MQT Bench supports Rigetti's fixed RX angles (`±π/2` and `±π`) and RZZ rotations
+restricted to `[0, π/2]`. It rejects other parameter restrictions because Qiskit
+can emit angles outside the device's range.
+
+MQT Bench uses its native gate definitions for IonQ. Direct IQM CZ links work in
+both directions. On Braket, virtual Z rotations on IBEX and Forte have zero
+duration and error when both values are missing. For custom device IDs, select
+these conventions explicitly with `provider="iqm"` or `provider="braket"`.
 
 Other local MQT Core models include `mqt.sc.ibm.heron`, `mqt.sc.ibm.nighthawk`,
 `mqt.sc.iqm.garnet` and `mqt.sc.iqm.emerald`. For a local [IBM QDMI mock],
