@@ -16,8 +16,10 @@ from unittest.mock import Mock
 
 import pytest
 from mqt.core.mlir import CompilerTarget
-from mqt.core.qdmi import Device
+from mqt.core.qdmi import Device, open_ddsim_device
 from mqt.core.qdmi.builtin_driver import open_device
+from qiskit import QuantumCircuit
+from qiskit.quantum_info import Operator
 
 from mqt.bench import BenchmarkLevel, get_benchmark
 from mqt.bench.targets import get_target_for_qdmi
@@ -42,6 +44,14 @@ def test_qdmi_mapping(device_id: str) -> None:
     assert {tuple(circuit.find_bit(q).index for q in inst.qubits) for inst in circuit.data if inst.name == "cz"} <= set(
         target["cz"]
     )
+
+
+def test_ddsim_target() -> None:
+    """Keep variable-width instructions alongside native gate aliases."""
+    target = get_target_for_qdmi(open_ddsim_device(3))
+    assert {"mcx", "mcphase"} <= target.operation_names
+    circuit = get_benchmark("ghz", BenchmarkLevel.MAPPED, 3, target=target)
+    assert circuit.count_ops()["measure"] == 3
 
 
 def _device(monkeypatch: pytest.MonkeyPatch, *operations: CompilerTarget.OperationCapability) -> Mock:
@@ -81,6 +91,10 @@ def test_forte(monkeypatch: pytest.MonkeyPatch) -> None:
     )
     assert "rz" not in get_target_for_qdmi(device).operation_names
     target = get_target_for_qdmi(device, provider="braket")
+    rotations = QuantumCircuit(1)
+    for name in ("gpi", "gpi2"):
+        rotations.append(target.operation_from_name(name), [0])
+    assert rotations.num_parameters == 1
     assert target["rz"][0,].duration == target["rz"][0,].error == 0
     assert not target.instruction_supported("rzz", (0, 1), parameters=[pi])
     circuit = get_benchmark("ghz", BenchmarkLevel.MAPPED, 2, target=target)
@@ -113,6 +127,36 @@ def test_rigetti(monkeypatch: pytest.MonkeyPatch) -> None:
     assert set(circuit.count_ops()) <= set(target.operation_names) | {"barrier"}
 
 
+def test_bounded_rzz_without_x(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Two SX gates can flip the sign of a bounded rotation on a device without X."""
+    operation = CompilerTarget.OperationCapability
+    device = _device(
+        monkeypatch,
+        operation("sx", 1, 0),
+        operation("rz", 1, 1),
+        operation("rzz", 2, 1, parameter_bounds=[(0, pi / 2)]),
+    )
+    target = get_target_for_qdmi(device)
+    circuit = QuantumCircuit(2)
+    circuit.rzz(-0.2, 0, 1)
+    result = get_benchmark(circuit, BenchmarkLevel.MAPPED, target=target)
+    assert all(target.instruction_supported(item.name, parameters=item.operation.params) for item in result.data)
+    assert Operator.from_circuit(result) == Operator(circuit)
+
+
+@pytest.mark.parametrize(("gate", "angle", "missing"), [("rz", -0.2, "X or SX"), ("sx", 2.5, "RZ")])
+def test_missing_rzz_correction(monkeypatch: pytest.MonkeyPatch, gate: str, angle: float, missing: str) -> None:
+    """Report a missing correction gate only when the angle needs it."""
+    operation = CompilerTarget.OperationCapability
+    device = _device(
+        monkeypatch, operation(gate, 1, int(gate == "rz")), operation("rzz", 2, 1, parameter_bounds=[(0, pi / 2)])
+    )
+    circuit = QuantumCircuit(2)
+    circuit.rzz(angle, 0, 1)
+    with pytest.raises(ValueError, match=missing):
+        get_benchmark(circuit, BenchmarkLevel.MAPPED, target=get_target_for_qdmi(device))
+
+
 def test_missing_braket_domain(monkeypatch: pytest.MonkeyPatch) -> None:
     """Missing driver metadata must not turn a bounded operation into an unrestricted one."""
     operation = CompilerTarget.OperationCapability
@@ -143,5 +187,10 @@ def test_unsupported_rotations(monkeypatch: pytest.MonkeyPatch) -> None:
         get_target_for_qdmi(device)
     with pytest.raises(ValueError, match="Unsupported fixed RX angle"):
         get_target_for_qdmi(_device(monkeypatch, operation("rx", 1, 1, fixed_parameters=[0.1])))
+    with pytest.raises(ValueError, match="bounded rotations"):
+        get_target_for_qdmi(_device(monkeypatch, operation("rx", 1, 1, parameter_bounds=[(0.0, pi / 2)])))
     with pytest.raises(ValueError, match="single free phase"):
-        get_target_for_qdmi(_device(monkeypatch, operation("gpi", 1, 1, fixed_parameters=[0.1])))
+        get_target_for_qdmi(_device(monkeypatch, operation("gpi", 1, 0)))
+    for name, width in (("gpi", 1), ("ry", 1), ("rzz", 2)):
+        with pytest.raises(ValueError, match="Unsupported fixed parameters"):
+            get_target_for_qdmi(_device(monkeypatch, operation(name, width, 1, fixed_parameters=[pi / 2])))

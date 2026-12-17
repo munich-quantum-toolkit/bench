@@ -14,7 +14,7 @@ from copy import copy
 from math import pi
 from typing import TYPE_CHECKING, Literal
 
-import mqt.core.mlir as core
+from qiskit.circuit import Parameter
 from qiskit.circuit.library import RXGate
 from qiskit.transpiler import InstructionProperties, Target
 
@@ -38,15 +38,19 @@ def _native_target(target: Target, *, symmetric_cz: bool, virtual_rz: bool) -> T
         description=target.description, num_qubits=target.num_qubits, qubit_properties=target.qubit_properties
     )
     bounds = angle_bounds(target)
+    parameters: dict[str, Parameter] = {}
     for name in target.operation_names:
         gate = target.operation_from_name(name)
-        properties = dict(target[name])
+        if isinstance(gate, type):
+            result.add_instruction(gate, name=name)
+            continue
+        properties = target[name]
         alias = name
         if name in {"gpi", "gpi2"}:
-            if gate.num_qubits != 1 or len(gate.params) != 1 or not gate.is_parameterized():
+            if gate.num_qubits != 1 or len(gate.params) != 1:
                 msg = f"Expected a single free phase for {name}."
                 raise ValueError(msg)
-            gate = target_instruction(name, {})
+            gate = target_instruction(name, parameters)
         elif isinstance(gate, RXGate) and not gate.is_parameterized():
             angle = gate.params[0]
             if angle not in _RX_NAMES:
@@ -55,8 +59,10 @@ def _native_target(target: Target, *, symmetric_cz: bool, virtual_rz: bool) -> T
             alias = _RX_NAMES[angle]
         elif name == "cz" and symmetric_cz and None not in properties:
             # Direct IQM reports each symmetric link once. Keep both calibrations if supplied.
+            properties = dict(properties)
             for pair, calibration in target[name].items():
-                properties.setdefault(pair[::-1], copy(calibration))
+                if pair[::-1] not in properties:
+                    properties[pair[::-1]] = copy(calibration)
         elif name == "rz" and virtual_rz:
             continue
         result.add_instruction(gate, properties, name=alias, angle_bounds=bounds.get(name))
@@ -72,7 +78,9 @@ def _native_target(target: Target, *, symmetric_cz: bool, virtual_rz: bool) -> T
             else InstructionProperties(duration=0, error=0)
             for site, props in rz.items()
         }
-        gate = target.operation_from_name("rz") if "rz" in target.operation_names else target_instruction("rz", {})
+        gate = (
+            target.operation_from_name("rz") if "rz" in target.operation_names else target_instruction("rz", parameters)
+        )
         result.add_instruction(gate, placements, angle_bounds=bounds.get("rz"))
     return result
 
@@ -84,10 +92,12 @@ def get_target_for_qdmi(device: Device, *, provider: Literal["iqm", "braket"] | 
         device: An open gate-model device with one site per qubit.
         provider: Select IQM or Braket conventions for a custom device ID.
     """
+    from mqt.core.mlir import CompilerTarget  # ruff:ignore[import-outside-top-level]
+
     if provider not in (None, "iqm", "braket"):
         msg = f"Unknown QDMI provider {provider!r}."
         raise ValueError(msg)
-    snapshot = core.CompilerTarget.from_device(device)
+    snapshot = CompilerTarget.from_device(device)
     if snapshot.num_sites != device.qubits_num() or snapshot.max_site_id != snapshot.num_sites - 1:
         msg = "MQT Bench requires one site per qubit numbered from zero."
         raise ValueError(msg)
@@ -103,12 +113,23 @@ def get_target_for_qdmi(device: Device, *, provider: Literal["iqm", "braket"] | 
     forte = braket and {"gpi", "gpi2", "rzz"} <= names
     virtual_rz = forte or (braket and {"r", "rxx", "rz"} <= names)
     fractional_ibm = device.id in {"ibm.default", "ibm.aachen", "ibm.berlin"} and "rzz" in names
-    if forte or device.id in _FORTE or fractional_ibm:
-        domains = [op.parameter_bounds for op in snapshot.operations if op.canonical_name == "rzz"]
-        if domains != [[(0.0, pi / 2)]]:
-            msg = "This device requires a QDMI driver that reports the RZZ parameter domain [0, pi/2]."
+    if target.has_angle_bounds() or forte or device.id in _FORTE or fractional_ibm:
+        domains = [
+            (op.canonical_name, op.parameter_bounds)
+            for op in snapshot.operations
+            if op.parameter_bounds or op.canonical_name == "rzz"
+        ]
+        if domains != [("rzz", [(0.0, pi / 2)])]:
+            msg = "MQT Bench supports only the RZZ parameter domain [0, pi/2] for bounded rotations."
             raise ValueError(msg)
     fixed_rx = "rx" in names and not target.operation_from_name("rx").is_parameterized()
+    # Check exposed angles only. Native aliases can contain internal constants.
+    for gate in target.operations:
+        if isinstance(gate, type) or (fixed_rx and isinstance(gate, RXGate)):
+            continue
+        if any(not isinstance(param, Parameter) for param in gate.params):
+            msg = f"Unsupported fixed parameters for {gate.name!r}."
+            raise ValueError(msg)
     if device.id in _RIGETTI and not fixed_rx:
         msg = "Rigetti requires a QDMI driver that reports the fixed RX angles."
         raise ValueError(msg)
