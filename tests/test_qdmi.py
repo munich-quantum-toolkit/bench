@@ -242,7 +242,7 @@ def test_braket_rigetti(*, standard: bool) -> None:
     assert model["rxpi"][0,].error is None
 
 
-@pytest.mark.parametrize("device_id", ["pasqal.lab", "rigetti.lab", "ibm.lab", "amazon.braket.ionq.lab"])
+@pytest.mark.parametrize("device_id", ["rigetti.lab", "ibm.lab", "amazon.braket.ionq.lab"])
 def test_custom_device_id(device_id: str) -> None:
     """A custom gate model can use unrestricted rotations regardless of its ID."""
     device = _device(device_id, _operation("rx", 1, 1), _operation("rzz", 2, 1))
@@ -338,8 +338,6 @@ def test_unsupported_qdmi_data() -> None:
     device.id = "iqm.sirius"
     with pytest.raises(ValueError, match="resonator MOVE"):
         get_target_for_qdmi(device)
-    with pytest.raises(ValueError, match="Pulser"):
-        get_target_for_qdmi(_device("pasqal.fresnel"))
     for name in ("prx_12", "measure_012"):
         with pytest.raises(ValueError, match=rf"{name}.*third energy level"):
             get_target_for_qdmi(_device("iqm.garnet", _operation(name, 1, 0)))

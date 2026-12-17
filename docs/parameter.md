@@ -224,8 +224,8 @@ resonator. Use IQM's transpiler to insert them before execution.
 
 ### QDMI devices
 
-To map a circuit to a device you opened through QDMI, pass the device to
-`get_target_for_qdmi()`. This example uses a local model from MQT Core.
+To map a circuit to a gate-model device you opened through QDMI, pass the device
+to `get_target_for_qdmi()`. This example uses a local model from MQT Core.
 
 ```{code-cell} ipython3
 from mqt.bench import BenchmarkLevel, get_benchmark
@@ -258,8 +258,7 @@ Forte devices must report the ZZ angle limits `[0, pi/2]`. A shared ID prefix
 alone does not select a provider.
 
 The adapter rejects IQM `prx_12` and `measure_012` because they use a third
-energy level. For Sirius gate counts, use the logical model above. [Pasqal QDMI]
-accepts Pulser sequences, which MQT Bench cannot generate.
+energy level. For Sirius gate counts, use the logical model above.
 
 For a local IBM backend, install `ibm-qdmi[mock]`. The [IBM QDMI mock] runs on
 localhost and uses IBM Runtime's fake device data without an IBM account.
@@ -281,6 +280,5 @@ You can also use `fake_berlin`. MQT Core includes local models of its own. Pass
 [fractional gates]: https://quantum.cloud.ibm.com/docs/en/guides/fractional-gates
 [Forte Enterprise]: https://www.ionq.com/quantum-systems/forte-enterprise
 [IBM QDMI mock]: https://github.com/munich-quantum-software/ibm-qdmi-device/blob/v1.1.1/docs/qiskit.md
-[Pasqal QDMI]: https://github.com/munich-quantum-software/pasqal-qdmi-device
 [simplified architecture]: https://docs.iqm.tech/iqm-client/api/iqm.iqm_client.transpile.html
 [Sirius]: https://iqm.tech/blog/quantum-chemistry-in-the-cloud-kvantifys-qdk-on-iqm-resonance/
