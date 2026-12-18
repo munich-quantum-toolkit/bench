@@ -29,10 +29,13 @@ def validate_target(
         if operation.name in {"barrier", "store", "break_loop", "continue_loop"}:
             continue
         qubits = tuple(sites[circuit.find_bit(qubit).index] for qubit in item.qubits)
-        if not target.instruction_supported(
-            operation_name=operation.name,
-            qargs=qubits if mapped else None,
-            parameters=None if isinstance(operation, ControlFlowOp) else operation.params,
+        qargs = qubits if mapped else None
+        parameters = None if isinstance(operation, ControlFlowOp) else operation.params
+        # MQT Core keeps the gate name in the circuit but assigns each fixed angle a unique Qiskit key.
+        if not target.instruction_supported(operation.name, qargs, parameters=parameters) and not any(
+            target.operation_from_name(key).name == operation.name
+            and target.instruction_supported(key, qargs, parameters=parameters)
+            for key in getattr(target, "variant_keys", ())
         ):
             msg = f"{compiler} emitted instruction '{operation.name}' outside the requested target on qubits {qubits}."
             raise ValueError(msg)

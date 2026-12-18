@@ -514,6 +514,26 @@ def test_mapped_loop_jump() -> None:
     assert core.sample(result, shots=4, seed=1) == {"01": 4}
 
 
+@pytest.mark.parametrize("level", [BenchmarkLevel.NATIVEGATES, BenchmarkLevel.MAPPED])
+def test_fixed_angle_variants(level: BenchmarkLevel) -> None:
+    """MQT Core emits RX for both angles even when Qiskit gives them different keys."""
+    op = core.CompilerTarget.OperationCapability
+    target = core.CompilerTarget(
+        1,
+        connectivity=core.CompilerTarget.Connectivity.all_to_all(),
+        native_operations=core.CompilerTarget.NativeOperations([
+            op("rx", 1, 1, fixed_parameters=[np.pi]),
+            op("rx", 1, 1, fixed_parameters=[np.pi / 2]),
+            op("u", 1, 3),
+        ]),
+    ).to_qiskit()
+    source = QuantumCircuit(1)
+    source.rx(np.pi / 2, 0)
+    result = get_benchmark(source, level, target=target, compiler="mqt")
+    assert result.count_ops() == {"rx": 1}
+    assert Operator(result).equiv(Operator(source))
+
+
 def test_fixed_rx_gate_validation_rejects_unavailable_angle(monkeypatch: pytest.MonkeyPatch) -> None:
     """Reject exported rotations outside the requested target."""
     target = get_target_for_gateset("rigetti", 2)
