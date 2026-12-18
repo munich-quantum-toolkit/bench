@@ -11,6 +11,7 @@
 from __future__ import annotations
 
 from copy import copy
+from math import isclose
 from typing import TYPE_CHECKING, Literal
 
 from qiskit.circuit import Parameter
@@ -28,7 +29,6 @@ _IQM = {"iqm.default", "iqm.garnet", "iqm.garnet.mock", "iqm.emerald", "iqm.emer
 _FORTE = {"amazon.braket.ionq.forte-1", "amazon.braket.ionq.forte-enterprise-1"}
 _BRAKET = {"amazon.braket.default", "amazon.braket.aqt.ibex-q1", *_FORTE}
 _RIGETTI = {"amazon.braket.rigetti.ankaa-3", "amazon.braket.rigetti.cepheus-1-108q"}
-_RX_NAMES = {angle: name for name, angle in FIXED_RX.items()}
 
 
 def _native_target(target: Target, *, symmetric_cz: bool, virtual_rz: bool) -> Target:
@@ -45,13 +45,18 @@ def _native_target(target: Target, *, symmetric_cz: bool, virtual_rz: bool) -> T
         alias = name
         if isinstance(gate, RXGate) and not gate.is_parameterized():
             angle = gate.params[0]
-            if angle not in _RX_NAMES:
+            # MQT Core matches fixed parameters with the same absolute tolerance.
+            alias = next(
+                (key for key, fixed in FIXED_RX.items() if isclose(angle, fixed, rel_tol=0, abs_tol=1e-15)), None
+            )
+            if alias is None:
                 msg = f"Unsupported fixed RX angle {angle}."
                 raise ValueError(msg)
-            alias = _RX_NAMES[angle]
             if alias in target.operation_names:
                 msg = f"Fixed RX alias {alias!r} conflicts with an existing device instruction."
                 raise ValueError(msg)
+            # Compilation compares the angle with the exact constant.
+            gate = RXGate(FIXED_RX[alias])
         elif name == "cz" and symmetric_cz and None not in properties:
             # Direct IQM reports each symmetric link once. Keep both calibrations if supplied.
             properties = dict(properties)
