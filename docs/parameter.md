@@ -89,7 +89,7 @@ For `compiler="mqt"`, use targets with a continuous synthesis basis, such as
 MQT Core output filenames contain `_mqt_`. Circuit metadata and QASM/QPY exports
 record the compiler version and requested options.
 
-[target compilation guide]: https://github.com/munich-quantum-toolkit/core/blob/656a4ccf5911f752b7f7b066bcc23af164f04ea2/docs/mlir/target_compilation.md
+[target compilation guide]: https://github.com/munich-quantum-toolkit/core/blob/688dc351f0a2c7b3acdd477ee121193a09e377f9/docs/mlir/target_compilation.md
 
 ## QIR output
 
@@ -257,10 +257,11 @@ device lacks the single-qubit gates needed to fold an angle into this range, MQT
 Bench splits the rotation into several supported RZZ gates. It rejects other
 parameter restrictions because Qiskit can emit unsupported angles.
 
-MQT Bench uses MQT Core's gate definitions for IonQ. Direct IQM CZ links work in
-both directions. On Braket, virtual Z rotations on IBEX and Forte have zero
-duration and error when both values are missing. For custom device IDs, select
-these conventions explicitly with `provider="iqm"` or `provider="braket"`.
+MQT Bench defines IonQ's GPI and GPI2 gates with the same angles and global
+phases as MQT Core. Direct IQM CZ links work in both directions. On Braket,
+virtual Z rotations on IBEX and Forte have zero duration and error when both
+values are missing. For custom device IDs, select these conventions explicitly
+with `provider="iqm"` or `provider="braket"`.
 
 Other local MQT Core models include `mqt.sc.ibm.heron`, `mqt.sc.ibm.nighthawk`,
 `mqt.sc.iqm.garnet` and `mqt.sc.iqm.emerald`. Use `compiler="qiskit"` for
