@@ -18,7 +18,6 @@ from typing import TYPE_CHECKING
 
 import numpy as np
 import pytest
-from mqt.core.plugins.qiskit import native_gate
 from qiskit import QuantumCircuit
 from qiskit.circuit import Gate, Parameter
 from qiskit.circuit.library import CZGate, HGate, RXGate, RYGate, RZGate, RZZGate
@@ -449,7 +448,7 @@ def test_native_gpi_requires_exact_definition() -> None:
     """Keep the MQT Core gate's angle and global phase when recognizing GPI aliases."""
     for angle, phase in [(pi, pi / 2), (pi + 1e-12, pi / 2), (pi, pi / 2 + 1e-12)]:
         phi = Parameter("phi")
-        gate = native_gate("gpi", phi)
+        gate = Gate("gpi", 1, [phi])
         gate.definition = QuantumCircuit(1, global_phase=phase)
         gate.definition.r(angle, phi, 0)
         target = Target(num_qubits=1)

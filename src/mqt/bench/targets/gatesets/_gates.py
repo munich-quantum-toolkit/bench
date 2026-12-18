@@ -33,7 +33,7 @@
 # limitations under the License.
 
 
-# MQT Bench uses radians and the gate definitions from MQT Core.
+# MQT Bench uses radians and the gate definitions of MQT Core.
 
 """Custom gates and fixed rotations for native targets."""
 
@@ -44,13 +44,15 @@ from math import pi
 from typing import TYPE_CHECKING
 
 from qiskit.circuit import Gate, Parameter, QuantumCircuit
-from qiskit.circuit.library import RXGate
+from qiskit.circuit.library import RGate, RXGate
 from qiskit.circuit.library.standard_gates import get_standard_gate_name_mapping
 
 if TYPE_CHECKING:
     from qiskit.circuit import Instruction, ParameterExpression
 
 FIXED_RX = {"rxpi": pi, "rxpidg": -pi, "rxpi2": pi / 2, "rxpi2dg": -pi / 2}
+# The R angle and the global phase of each native gate in MQT Core.
+_NATIVE_R = {"gpi": (pi, pi / 2), "gpi2": (pi / 2, 0.0)}
 
 
 def gate_alias(name: str, gate: Gate) -> Gate:
@@ -61,11 +63,18 @@ def gate_alias(name: str, gate: Gate) -> Gate:
     return alias
 
 
+def native_gate(name: str, phi: ParameterExpression | float) -> Gate:
+    """Build GPI or GPI2 as MQT Core exports the gate in a Qiskit target."""
+    theta, phase = _NATIVE_R[name]
+    gate = Gate(name, 1, [phi])
+    gate.definition = QuantumCircuit(1, global_phase=phase)
+    gate.definition.append(RGate(theta, phi), [0])
+    return gate
+
+
 class _NativeGate(Gate):
     def _define(self) -> None:
         """Use the same phase convention as QDMI targets in MQT Core."""
-        from mqt.core.plugins.qiskit import native_gate  # ruff:ignore[import-outside-top-level]
-
         self.definition = native_gate(self.name, *self.params).definition
 
 

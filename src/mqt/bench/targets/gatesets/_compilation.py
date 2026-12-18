@@ -21,7 +21,7 @@ from qiskit.circuit.library import RXGate, RZZGate, SXdgGate, SXGate, XGate
 from qiskit.transpiler import InstructionProperties, PassManager, Target
 from qiskit.transpiler.passes import BasisTranslator, WrapAngles
 
-from ._gates import FIXED_RX, GPI2Gate, GPIGate, gate_alias
+from ._gates import FIXED_RX, GPI2Gate, GPIGate, gate_alias, native_gate
 
 if TYPE_CHECKING:
     from qiskit.dagcircuit import DAGCircuit
@@ -58,8 +58,6 @@ def _matches_gpi(operation: object, name: str) -> bool:
     """Recognize the plain Qiskit gate exported by MQT Core."""
     if type(operation) is not Gate or len(operation.params) != 1 or not isinstance(operation.params[0], Parameter):
         return False
-    from mqt.core.plugins.qiskit import native_gate  # ruff:ignore[import-outside-top-level]
-
     expected = native_gate(name, operation.params[0])
     # Qiskit compares numeric angles and global phases with a tolerance.
     return (
