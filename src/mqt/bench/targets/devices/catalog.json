@@ -238,6 +238,7 @@
       "num_qubits": 36,
       "duration_unit": "s",
       "coupling_map": "all-to-all",
+      "allow_missing_rz": true,
       "operations": {
         "rz": {
           "duration": 0,
@@ -273,6 +274,7 @@
       "num_qubits": 36,
       "duration_unit": "s",
       "coupling_map": "all-to-all",
+      "allow_missing_rz": true,
       "operations": {
         "gpi": {
           "duration": null,

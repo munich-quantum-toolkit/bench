@@ -76,6 +76,7 @@ class Snapshot(TypedDict):
     duration_scale_factor: NotRequired[float | None]
     coupling_map: list[list[int]] | Literal["all-to-all"] | None
     operations: dict[str, Operation]
+    allow_missing_rz: NotRequired[bool]
     if_else: NotRequired[bool]
     barrier: NotRequired[bool]
 
@@ -207,8 +208,8 @@ def target_from_snapshot(data: Snapshot, *, model: Snapshot | None = None) -> Ta
         ]
     target = Target(description=data["name"], num_qubits=data["num_qubits"], qubit_properties=qubit_properties)
     operations = data["operations"]
-    if model is not None and model["name"] in {"ionq_forte_36", "ionq_forte_enterprise_36"} and "rz" not in operations:
-        # Braket can omit Forte's virtual RZ. The catalog supplies its zero duration and error.
+    if model is not None and model.get("allow_missing_rz") and "rz" not in operations:
+        # Use the catalog's virtual RZ calibration when the provider omits the gate.
         operations = {**operations, "rz": Operation(duration=None)}
     parameters: dict[str, Parameter] = {}
     model_tick = _tick(model) if model is not None else None
