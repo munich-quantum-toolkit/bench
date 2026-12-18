@@ -10,7 +10,7 @@
 
 from __future__ import annotations
 
-from math import pi
+from math import nextafter, pi
 from typing import Literal, cast
 from unittest.mock import Mock
 
@@ -166,9 +166,12 @@ def test_rigetti(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 @pytest.mark.parametrize("level", [BenchmarkLevel.NATIVEGATES, BenchmarkLevel.MAPPED])
-@pytest.mark.parametrize("angles", [(-pi, pi), (-pi / 2,)])
+@pytest.mark.parametrize("angles", [(-pi, pi), (-pi / 2,), (nextafter(-pi / 2, 0),)])
 def test_fixed_rx_mirror(monkeypatch: pytest.MonkeyPatch, level: BenchmarkLevel, angles: tuple[float, ...]) -> None:
-    """Mirror an X gate with only fixed half turns or a negative quarter turn."""
+    """Mirror an X gate with only fixed half turns or a negative quarter turn.
+
+    A driver can round the quarter turn to a neighboring floating-point value.
+    """
     operation = CompilerTarget.OperationCapability
     device = _device(
         monkeypatch,
