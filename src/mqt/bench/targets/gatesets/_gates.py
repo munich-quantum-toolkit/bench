@@ -40,7 +40,7 @@
 from __future__ import annotations
 
 from functools import cache
-from math import pi
+from math import isclose, pi
 from typing import TYPE_CHECKING
 
 from qiskit.circuit import Gate, Parameter, QuantumCircuit
@@ -63,19 +63,33 @@ def gate_alias(name: str, gate: Gate) -> Gate:
     return alias
 
 
-def native_gate(name: str, phi: ParameterExpression | float) -> Gate:
-    """Build GPI or GPI2 as MQT Core exports the gate in a Qiskit target."""
+def fixed_rx_angle(angle: float) -> float | None:
+    """Match a fixed RX rotation with MQT Core's absolute tolerance."""
+    return next((a for a in FIXED_RX.values() if isclose(angle, a, rel_tol=0.0, abs_tol=1e-15)), None)
+
+
+def matches_gpi(operation: object, name: str) -> bool:
+    """Recognize MQT Core's single R gate without Qiskit's tolerant equality."""
+    if type(operation) is not Gate or operation.name != name or operation.num_qubits != 1:
+        return False
+    if len(operation.params) != 1 or not isinstance(operation.params[0], Parameter):
+        return False
+    definition = operation.definition
+    if definition is None or definition.num_qubits != 1 or definition.num_clbits or len(definition.data) != 1:
+        return False
     theta, phase = _NATIVE_R[name]
-    gate = Gate(name, 1, [phi])
-    gate.definition = QuantumCircuit(1, global_phase=phase)
-    gate.definition.append(RGate(theta, phi), [0])
-    return gate
+    rotation = definition.data[0].operation
+    return (
+        definition.global_phase == phase and type(rotation) is RGate and rotation.params == [theta, operation.params[0]]
+    )
 
 
 class _NativeGate(Gate):
     def _define(self) -> None:
         """Use the same phase convention as QDMI targets in MQT Core."""
-        self.definition = native_gate(self.name, *self.params).definition
+        theta, phase = _NATIVE_R[self.name]
+        self.definition = QuantumCircuit(1, global_phase=phase)
+        self.definition.r(theta, self.params[0], 0)
 
 
 class GPIGate(_NativeGate):

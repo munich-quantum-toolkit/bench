@@ -11,7 +11,6 @@
 from __future__ import annotations
 
 from copy import copy
-from math import isclose
 from typing import TYPE_CHECKING, Literal
 
 from qiskit.circuit import Parameter
@@ -19,7 +18,7 @@ from qiskit.circuit.library import RXGate
 from qiskit.transpiler import InstructionProperties, Target
 
 from ..gatesets._compilation import RZZ_INTERVAL
-from ..gatesets._gates import FIXED_RX, target_instruction
+from ..gatesets._gates import fixed_rx_angle, target_instruction
 
 if TYPE_CHECKING:
     from mqt.core.qdmi import Device
@@ -32,32 +31,19 @@ _RIGETTI = {"amazon.braket.rigetti.ankaa-3", "amazon.braket.rigetti.cepheus-1-10
 
 
 def _native_target(target: Target, *, symmetric_cz: bool, virtual_rz: bool) -> Target:
-    """Apply provider conventions and the gate aliases used by prepare_target."""
-    result = Target(
+    """Apply provider conventions while preserving MQT Core's fixed-angle keys."""
+    result = type(target)(
         description=target.description, num_qubits=target.num_qubits, qubit_properties=target.qubit_properties
     )
+    if hasattr(target, "variant_keys"):
+        result.variant_keys = target.variant_keys
     for name in target.operation_names:
         gate = target.operation_from_name(name)
         if isinstance(gate, type):
             result.add_instruction(gate, name=name)
             continue
         properties = target[name]
-        alias = name
-        if isinstance(gate, RXGate) and not gate.is_parameterized():
-            angle = gate.params[0]
-            # MQT Core matches fixed parameters with the same absolute tolerance.
-            alias = next(
-                (key for key, fixed in FIXED_RX.items() if isclose(angle, fixed, rel_tol=0, abs_tol=1e-15)), None
-            )
-            if alias is None:
-                msg = f"Unsupported fixed RX angle {angle}."
-                raise ValueError(msg)
-            if alias in target.operation_names:
-                msg = f"Fixed RX alias {alias!r} conflicts with an existing device instruction."
-                raise ValueError(msg)
-            # Compilation compares the angle with the exact constant.
-            gate = RXGate(FIXED_RX[alias])
-        elif name == "cz" and symmetric_cz and None not in properties:
+        if name == "cz" and symmetric_cz and None not in properties:
             # Direct IQM reports each symmetric link once. Keep both calibrations if supplied.
             properties = dict(properties)
             for pair, calibration in target[name].items():
@@ -66,7 +52,7 @@ def _native_target(target: Target, *, symmetric_cz: bool, virtual_rz: bool) -> T
         elif name == "rz" and virtual_rz:
             continue
         bounds = [RZZ_INTERVAL] if target.gate_has_angle_bounds(name) else None
-        result.add_instruction(gate, properties, name=alias, angle_bounds=bounds)
+        result.add_instruction(gate, properties, name=name, angle_bounds=bounds)
 
     if virtual_rz:
         # IBEX reports RZ, while Forte can omit this virtual instruction.
@@ -125,7 +111,12 @@ def get_target_for_qdmi(device: Device, *, provider: Literal["iqm", "braket"] | 
     fixed_rx = "rx" in names and not target.operation_from_name("rx").is_parameterized()
     # Check exposed angles only. Native aliases can contain internal constants.
     for gate in target.operations:
-        if isinstance(gate, type) or (fixed_rx and isinstance(gate, RXGate)):
+        if isinstance(gate, type):
+            continue
+        if fixed_rx and isinstance(gate, RXGate):
+            if fixed_rx_angle(gate.params[0]) is None:
+                msg = f"Unsupported fixed RX angle {gate.params[0]}."
+                raise ValueError(msg)
             continue
         if gate.name in {"gpi", "gpi2"} and (gate.num_qubits != 1 or len(gate.params) != 1):
             msg = f"Expected a single free phase for {gate.name}."
@@ -136,6 +127,6 @@ def get_target_for_qdmi(device: Device, *, provider: Literal["iqm", "braket"] | 
     if device.id in _RIGETTI and not fixed_rx:
         msg = "Rigetti requires a QDMI driver that reports the fixed RX angles."
         raise ValueError(msg)
-    if fixed_rx or virtual_rz or (iqm and "cz" in names):
+    if virtual_rz or (iqm and "cz" in names):
         return _native_target(target, symmetric_cz=iqm, virtual_rz=virtual_rz)
     return target

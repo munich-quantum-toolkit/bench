@@ -13,6 +13,8 @@ from __future__ import annotations
 from math import pi
 
 import pytest
+from mqt.core import mlir as core
+from mqt.core.qdmi import ProgramFormat
 from qiskit import transpile
 from qiskit.circuit import Parameter
 from qiskit.circuit.library import CRXGate, RZZGate
@@ -57,6 +59,26 @@ def test_fixed_gate_parameters() -> None:
     circuit.data[0].operation.params = [0.2]
     assert target.operation_from_name("rzz").params == [0.1]
     assert circuit.data[1].operation.params == [0.1]
+
+
+def test_fixed_angle_export() -> None:
+    """Keep both RX angles serializable on the original MQT Core hardware target."""
+    op = core.CompilerTarget.OperationCapability
+    hardware = core.CompilerTarget(
+        2,
+        connectivity=core.CompilerTarget.Connectivity.all_to_all(),
+        native_operations=core.CompilerTarget.NativeOperations([
+            op("rx", 1, 1, fixed_parameters=[pi]),
+            op("rx", 1, 1, fixed_parameters=[pi / 2]),
+            op("rz", 1, 1),
+            op("cz", 2, 0),
+            op("measure", 1, 0),
+        ]),
+    )
+    circuit, _ = generate_routing_benchmark(hardware.to_qiskit(), depth=2, seed=4)
+    target = core.TargetEnvironment(hardware, core.PayloadSpecification.from_program_format(ProgramFormat.QPY))
+    assert core.serialize_program(circuit, target=target).payload
+    assert {inst.operation.params[0] for inst in circuit if inst.name == "rx"} == {pi, pi / 2}
 
 
 def test_directed_layout() -> None:

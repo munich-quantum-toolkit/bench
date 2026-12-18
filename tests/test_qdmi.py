@@ -15,10 +15,11 @@ from typing import Literal, cast
 from unittest.mock import Mock
 
 import pytest
-from mqt.core.mlir import CompilerTarget
-from mqt.core.qdmi import Device, open_ddsim_device
+from mqt.core.mlir import CompilerTarget, PayloadSpecification, TargetEnvironment, serialize_program
+from mqt.core.qdmi import Device, ProgramFormat, open_ddsim_device
 from mqt.core.qdmi.builtin_driver import open_device
 from qiskit import QuantumCircuit
+from qiskit.circuit import IfElseOp
 from qiskit.quantum_info import Operator
 
 from mqt.bench import BenchmarkLevel, get_benchmark
@@ -147,22 +148,80 @@ def test_partial_virtual_rz(monkeypatch: pytest.MonkeyPatch, *, mirror: bool) ->
     assert Operator.from_circuit(result) == Operator(expected)
 
 
-def test_rigetti(monkeypatch: pytest.MonkeyPatch) -> None:
-    """A fixed RX gate cannot serve as an arbitrary rotation in a mapped benchmark."""
+@pytest.mark.parametrize("compiler", ["qiskit", "mqt"])
+def test_rigetti(monkeypatch: pytest.MonkeyPatch, compiler: Literal["qiskit", "mqt"]) -> None:
+    """Keep the original RX name and angles when exporting to the device."""
     operation = CompilerTarget.OperationCapability
+    angles = (-pi, pi, nextafter(pi / 2, 0), nextafter(-pi / 2, 0))
     device = _device(
         monkeypatch,
-        *(operation("rx", 1, 1, fixed_parameters=[angle]) for angle in (-pi, pi, pi / 2, -pi / 2)),
+        *(operation("rx", 1, 1, fixed_parameters=[angle]) for angle in angles),
         operation("rz", 1, 1),
         operation("cz", 2, 0),
         operation("measure", 1, 0),
     )
     device.id = "amazon.braket.rigetti.cepheus-1-108q"
     target = get_target_for_qdmi(device)
-    assert "rx" not in target.operation_names
-    assert target.instruction_supported("rxpi2dg", (1,), parameters=[-pi / 2])
-    circuit = get_benchmark("ghz", BenchmarkLevel.MAPPED, 2, target=target)
-    assert set(circuit.count_ops()) <= set(target.operation_names) | {"barrier"}
+    circuit = get_benchmark("ghz", BenchmarkLevel.MAPPED, 2, target=target, compiler=compiler)
+    rotations = {inst.operation.params[0] for inst in circuit if inst.name == "rx"}
+    assert rotations
+    assert rotations <= set(angles)
+    environment = TargetEnvironment(
+        CompilerTarget.from_device(device), PayloadSpecification.from_program_format(ProgramFormat.QASM3)
+    )
+    assert serialize_program(circuit, target=environment).payload
+
+
+def test_per_site_rx_angles(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Two sites can report the same quarter turn at slightly different precision."""
+    op = CompilerTarget.OperationCapability
+    angles = [pi / 2, nextafter(pi / 2, 0)]
+    device = _device(
+        monkeypatch,
+        *(op("rx", 1, 1, [[i]], fixed_parameters=[angle], fidelity=0.99 - i * 0.01) for i, angle in enumerate(angles)),
+        op("rz", 1, 1),
+    )
+    target = get_target_for_qdmi(device)
+    circuit = QuantumCircuit(2)
+    circuit.sx([0, 1])
+    result = get_benchmark(circuit, BenchmarkLevel.MAPPED, target=target, opt_level=0)
+    for key in target.operation_names:
+        if target.operation_from_name(key).name == "rx":
+            for (site,), props in target[key].items():
+                assert props.error == pytest.approx((site + 1) * 0.01)
+    emitted = {result.find_bit(inst.qubits[0]).index: inst.operation.params[0] for inst in result if inst.name == "rx"}
+    assert emitted == dict(enumerate(angles))
+
+
+@pytest.mark.parametrize("level", [BenchmarkLevel.NATIVEGATES, BenchmarkLevel.MAPPED])
+def test_qiskit_fixed_angles(level: BenchmarkLevel) -> None:
+    """A target-wide gate name does not authorize arbitrary angles."""
+    op = CompilerTarget.OperationCapability
+    target = CompilerTarget(
+        1,
+        connectivity=CompilerTarget.Connectivity.all_to_all(),
+        native_operations=CompilerTarget.NativeOperations([
+            *(op(name, 1, 1, fixed_parameters=[angle]) for name in ("rx", "phaseshift") for angle in (pi, pi / 2)),
+            op("rz", 1, 1),
+        ]),
+    ).to_qiskit()
+    circuit = QuantumCircuit(1)
+    circuit.rx(0.37, 0)
+    result = get_benchmark(circuit, level, target=target)
+    assert Operator(result).equiv(Operator(circuit))
+    assert all(inst.operation.params[0] in {pi, pi / 2} for inst in result if inst.name == "rx")
+
+    circuit = QuantumCircuit(1)
+    circuit.p(0.37, 0)
+    with pytest.raises(ValueError, match="instruction 'p' outside"):
+        get_benchmark(circuit, level, target=target, opt_level=0)
+
+    target.add_instruction(IfElseOp, name="if_else")
+    circuit = QuantumCircuit(1, 1)
+    with circuit.if_test((circuit.clbits[0], True)):
+        circuit.sx(0)
+    result = get_benchmark(circuit, level, target=target, opt_level=0)
+    assert result.data[0].operation.blocks[0].count_ops() == {"rx": 1}
 
 
 @pytest.mark.parametrize("level", [BenchmarkLevel.NATIVEGATES, BenchmarkLevel.MAPPED])
@@ -266,12 +325,6 @@ def test_unsupported_rotations(monkeypatch: pytest.MonkeyPatch) -> None:
         get_target_for_qdmi(device)
     with pytest.raises(ValueError, match="Unsupported fixed RX angle"):
         get_target_for_qdmi(_device(monkeypatch, operation("rx", 1, 1, fixed_parameters=[0.1])))
-    with pytest.raises(ValueError, match="rxpi2"):
-        get_target_for_qdmi(
-            _device(
-                monkeypatch, operation("rxpi2", 1, 0, [[1]]), operation("rx", 1, 1, [[0]], fixed_parameters=[pi / 2])
-            )
-        )
     with pytest.raises(ValueError, match="bounded rotations"):
         get_target_for_qdmi(_device(monkeypatch, operation("rx", 1, 1, parameter_bounds=[(0.0, pi / 2)])))
     with pytest.raises(ValueError, match="single free phase"):

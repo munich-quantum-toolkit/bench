@@ -46,7 +46,8 @@ def _placements(target: Target) -> dict[tuple[int, ...], list[Instruction]]:
             gate = template.data[0].operation
             if not target.instruction_supported(operation_name=name, parameters=gate.params):
                 continue
-        if gate.name != name:
+        # MQT Core generates distinct target keys for fixed angles of the same native gate.
+        if gate.name != name and name not in getattr(target, "variant_keys", ()):
             gate = gate_alias(name, gate)
         locations = target[name]
         for sites in permutations(range(target.num_qubits), gate.num_qubits) if None in locations else locations:

@@ -50,9 +50,9 @@ that minor releases may include breaking changes.
 
 ### Fixed
 
-- 🐛 Respect qubit-specific gate and readout restrictions when mapping
-  benchmarks with Qiskit, including mirror circuits ([#1216])
-  ([**@simon1hofmann**])
+- 🐛 Respect fixed gate angles in native and mapped Qiskit circuits. Check gate
+  and readout restrictions on each physical qubit when mapping benchmarks,
+  including mirror circuits ([#1216]) ([**@simon1hofmann**])
 - 🐛 Bind free angles in controlled rotations when generating synthetic routing
   benchmarks ([#1216]) ([**@simon1hofmann**])
 - 🐛 Correct the phases of controlled rotations in amplitude estimation.

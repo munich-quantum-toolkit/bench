@@ -267,14 +267,29 @@ def _compile_qiskit(
             raise
         pm.optimization = None
         result = pm.run(circuit)
-    if not mirror:
-        return result
+    if mirror:
+        # The mapped inverse already uses physical wires. Only translate its gates.
+        result = _create_mirror_circuit(
+            result, pass_manager=pm.translation if mapped else pm, target=target if mapped else None
+        )
+        if lowering is not None:
+            result = lowering.run(result, property_set=_layout_properties(result))
 
-    # The mapped inverse already uses physical wires. Only translate its gates.
-    result = _create_mirror_circuit(
-        result, pass_manager=pm.translation if mapped else pm, target=target if mapped else None
-    )
-    return result if lowering is None else lowering.run(result, property_set=_layout_properties(result))
+    check_sites = mapped and bool(target.get_non_global_operation_names(strict_direction=True))
+    # Qiskit can leave arbitrary rotations in the circuit when only fixed angles are native.
+    if check_sites or any(
+        isinstance(param, (int, float)) for gate in target.operations if isinstance(gate, Gate) for param in gate.params
+    ):
+        try:
+            validate_target(result, target, mapped=mapped, compiler="Qiskit")
+        except ValueError:
+            if not check_sites:
+                raise
+            # A multi-qubit decomposition can put a gate on the wrong site. Translate again on the physical wires.
+            translate = BasisTranslator(SessionEquivalenceLibrary, list(target.operation_names), target)
+            result = translate(result, property_set=_layout_properties(result))
+            validate_target(result, target, mapped=True, compiler="Qiskit")
+    return result
 
 
 def _get_mqt_benchmark(
@@ -540,14 +555,6 @@ def get_benchmark_mapped(
         opt_level=opt_level,
         mirror=generate_mirror_circuit,
     )
-    if target.get_non_global_operation_names(strict_direction=True):
-        try:
-            validate_target(mapped_circuit, target, mapped=True, compiler="Qiskit")
-        except ValueError:
-            # A multi-qubit decomposition can put a gate on the wrong site. Translate again on the physical wires.
-            translate = BasisTranslator(SessionEquivalenceLibrary, list(target.operation_names), target)
-            mapped_circuit = translate(mapped_circuit, property_set=_layout_properties(mapped_circuit))
-            validate_target(mapped_circuit, target, mapped=True, compiler="Qiskit")
     return mapped_circuit
 
 

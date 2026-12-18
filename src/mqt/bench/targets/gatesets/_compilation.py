@@ -21,7 +21,7 @@ from qiskit.circuit.library import RXGate, RZZGate, SXdgGate, SXGate, XGate
 from qiskit.transpiler import InstructionProperties, PassManager, Target
 from qiskit.transpiler.passes import BasisTranslator, WrapAngles
 
-from ._gates import FIXED_RX, GPI2Gate, GPIGate, gate_alias, native_gate
+from ._gates import FIXED_RX, GPI2Gate, GPIGate, fixed_rx_angle, gate_alias, matches_gpi
 
 if TYPE_CHECKING:
     from qiskit.dagcircuit import DAGCircuit
@@ -54,17 +54,27 @@ def _angle_bounds(target: Target) -> dict[str, list[tuple[float, float] | None]]
     }
 
 
-def _matches_gpi(operation: object, name: str) -> bool:
-    """Recognize the plain Qiskit gate exported by MQT Core."""
-    if type(operation) is not Gate or len(operation.params) != 1 or not isinstance(operation.params[0], Parameter):
-        return False
-    expected = native_gate(name, operation.params[0])
-    # Qiskit compares numeric angles and global phases with a tolerance.
-    return (
-        operation == expected
-        and operation.definition.global_phase == expected.definition.global_phase
-        and operation.definition.data[0].params == expected.definition.data[0].params
-    )
+def _gate_equivalence(target: Target, name: str) -> tuple[Gate, Gate, float] | None:
+    """Return a standard gate, its native replacement and the phase correction."""
+    operation = target.operation_from_name(name)
+    if name in {"gpi", "gpi2"}:
+        gate_type = GPIGate if name == "gpi" else GPI2Gate
+        if type(operation) is not gate_type and not matches_gpi(operation, name):
+            return None
+        if not target.instruction_supported(name, parameters=[0.0]):
+            return None
+        return (XGate(), GPIGate(0.0), 0.0) if name == "gpi" else (SXGate(), GPI2Gate(0.0), pi / 4)
+
+    if type(operation) is not RXGate or operation.is_parameterized():
+        return None
+    angle = fixed_rx_angle(operation.params[0])
+    if angle is None or (name in FIXED_RX and operation.params != [FIXED_RX[name]]):
+        return None
+    if not target.instruction_supported(name, parameters=operation.params):
+        return None
+    standard = XGate() if abs(angle) == pi else SXGate() if angle > 0 else SXdgGate()
+    gate = operation if name == "rx" else gate_alias(name, operation)
+    return standard, gate, angle / 2
 
 
 def prepare_target(target: Target, *, native_num_qubits: int | None = None) -> tuple[Target, PassManager | None]:
@@ -75,29 +85,17 @@ def prepare_target(target: Target, *, native_num_qubits: int | None = None) -> t
     """
     native = native_num_qubits is not None
     # Qiskit's preset passes can emit unsupported angles for fixed R/RX targets.
-    candidates = {
-        "gpi": (GPIGate, XGate(), 0.0, 0.0),
-        "gpi2": (GPI2Gate, SXGate(), 0.0, pi / 4),
-    }
-    for alias, angle in FIXED_RX.items():
-        standard = XGate() if abs(angle) == pi else SXGate() if angle > 0 else SXdgGate()
-        candidates[alias] = (RXGate, standard, angle, angle / 2)
     standard_gates = {}
-    for name, (gate_type, standard_gate, angle, phase) in candidates.items():
-        if name not in target.operation_names:
+    for name in target.operation_names:
+        alias = _gate_equivalence(target, name)
+        if alias is None:
             continue
+        standard_gate = alias[0]
         if standard_gate.name in target.operation_names and (
-            native or target.operation_from_name(standard_gate.name) != standard_gate
+            (native and name in {"gpi", "gpi2"}) or target.operation_from_name(standard_gate.name) != standard_gate
         ):
             continue
-        operation = target.operation_from_name(name)
-        if gate_type is RXGate:
-            if type(operation) is not RXGate or operation.params != [angle]:
-                continue
-        elif type(operation) is not gate_type and not _matches_gpi(operation, name):
-            continue
-        if target.instruction_supported(operation_name=name, parameters=[angle]):
-            standard_gates[name] = (standard_gate, angle, phase)
+        standard_gates[name] = alias
     if not standard_gates and not native:
         return target, None
 
@@ -143,11 +141,7 @@ def prepare_target(target: Target, *, native_num_qubits: int | None = None) -> t
             continue
         if library is None:
             library = EquivalenceLibrary(base=StandardEquivalenceLibrary)
-        standard_gate, angle, phase = alias
-        if name in {"gpi", "gpi2"}:
-            gate = GPIGate(angle) if name == "gpi" else GPI2Gate(angle)
-        else:
-            gate = gate_alias(name, target.operation_from_name(name))
+        standard_gate, gate, phase = alias
         rule = QuantumCircuit(1, global_phase=phase)
         rule.append(gate, [0])
         library.add_equivalence(standard_gate, rule)
