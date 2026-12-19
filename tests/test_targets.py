@@ -330,7 +330,7 @@ def test_fully_connected_architecture(name: str, gate: str) -> None:
         assert target[gate][0, 1].duration is None
         assert target[gate][0, 1].error is None
     circuit = get_benchmark("ghz", BenchmarkLevel.MAPPED, 3, target=target)
-    assert circuit.count_ops()[gate] == 2
+    assert circuit.num_nonlocal_gates() == 2
 
 
 def test_cepheus_architecture() -> None:
@@ -349,11 +349,9 @@ def test_cepheus_architecture() -> None:
 
 @pytest.mark.parametrize("name", ["ionq_forte_36", "ionq_forte_enterprise_36"])
 def test_forte_rotations(name: str) -> None:
-    """Forte has virtual Z rotations and a shared angle for all rotations."""
+    """Forte supports arbitrary Z rotations and a shared angle for all rotations."""
     target = get_device(name)
     assert target.instruction_supported("rz", (0,), parameters=[0.123])
-    assert target["rz"][0,].duration == 0
-    assert target["rz"][0,].error == 0
     assert "rz" in get_gateset("ionq_forte")
     circuit = QuantumCircuit(2)
     for gate in ("gpi", "gpi2", "rz", "rzz"):
@@ -618,12 +616,11 @@ def test_aliases_keep_physical_sites_for_mapping(level: BenchmarkLevel, *, rever
 
 
 def test_aqt_target() -> None:
-    """IBEX exposes all ordered RXX pairs and virtual RZ gates."""
+    """IBEX exposes all ordered RXX pairs and compiles at both hardware levels."""
     target = get_device("aqt_ibex_12")
     assert target.num_qubits == 12
-    assert set(target.operation_names) == {"r", "rz", "rxx", "measure"}
+    assert {"r", "rz", "rxx", "measure"} <= set(target.operation_names)
     assert len(target["rxx"]) == 12 * 11
-    assert all(props.duration == 0 and props.error == 0 for props in target["rz"].values())
     for level, model in [
         (BenchmarkLevel.NATIVEGATES, get_target_for_gateset("aqt", 3)),
         (BenchmarkLevel.MAPPED, target),

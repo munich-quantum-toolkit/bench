@@ -19,6 +19,7 @@ from qiskit.transpiler import InstructionProperties, Target
 
 from ..gatesets._compilation import RZZ_INTERVAL
 from ..gatesets._gates import fixed_rx_angle, target_instruction
+from ._snapshot import add_reverse_cz
 
 if TYPE_CHECKING:
     from mqt.core.qdmi import Device
@@ -44,11 +45,8 @@ def _native_target(target: Target, *, symmetric_cz: bool, virtual_rz: bool) -> T
             continue
         properties = target[name]
         if name == "cz" and symmetric_cz and None not in properties:
-            # Direct IQM reports each symmetric link once. Keep both calibrations if supplied.
             properties = dict(properties)
-            for pair, calibration in target[name].items():
-                if pair[::-1] not in properties:
-                    properties[pair[::-1]] = copy(calibration)
+            add_reverse_cz(properties)
         elif name == "rz" and virtual_rz:
             continue
         bounds = [RZZ_INTERVAL] if target.gate_has_angle_bounds(name) else None
