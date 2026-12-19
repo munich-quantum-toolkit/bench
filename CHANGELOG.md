@@ -14,6 +14,8 @@ that minor releases may include breaking changes.
 
 ### Added
 
+- ✨ Pass an open QDMI device to `get_benchmark()` or reuse its Qiskit target
+  with `get_target_for_qdmi()` ([#1216]) ([**@simon1hofmann**])
 - ✨ Compile offline for IonQ Forte Enterprise and the logical IQM Sirius model
   ([#1228]) ([**@simon1hofmann**])
 - ✨ Query compact ideal measurement distributions for GHZ, W states,
@@ -48,6 +50,11 @@ that minor releases may include breaking changes.
 
 ### Fixed
 
+- 🐛 Respect fixed gate angles in native and mapped Qiskit circuits. Check gate
+  and readout restrictions on each physical qubit when mapping benchmarks,
+  including mirror circuits ([#1216]) ([**@simon1hofmann**])
+- 🐛 Bind free angles in controlled rotations when generating synthetic routing
+  benchmarks ([#1216]) ([**@simon1hofmann**])
 - 🐛 Correct the phases of controlled rotations in amplitude estimation.
   Regenerate wide `ae` circuits and their reference results ([#1209])
   ([**@simon1hofmann**])
@@ -364,6 +371,7 @@ _📚 Refer to the [GitHub Release Notes] for previous changelogs._
 [#1219]: https://github.com/munich-quantum-toolkit/bench/pull/1219
 [#1218]: https://github.com/munich-quantum-toolkit/bench/pull/1218
 [#1217]: https://github.com/munich-quantum-toolkit/bench/pull/1217
+[#1216]: https://github.com/munich-quantum-toolkit/bench/pull/1216
 [#1213]: https://github.com/munich-quantum-toolkit/bench/pull/1213
 [#1212]: https://github.com/munich-quantum-toolkit/bench/pull/1212
 [#1211]: https://github.com/munich-quantum-toolkit/bench/pull/1211

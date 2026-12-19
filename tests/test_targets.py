@@ -444,6 +444,20 @@ def test_native_gate_names_do_not_override_capabilities(name: str, operation: Ga
     assert lowering is None
 
 
+def test_native_gpi_requires_exact_definition() -> None:
+    """Keep the MQT Core gate's angle and global phase when recognizing GPI aliases."""
+    for angle, phase in [(pi, pi / 2), (pi + 1e-12, pi / 2), (pi, pi / 2 + 1e-12)]:
+        phi = Parameter("phi")
+        gate = Gate("gpi", 1, [phi])
+        gate.definition = QuantumCircuit(1, global_phase=phase)
+        gate.definition.r(angle, phi, 0)
+        target = Target(num_qubits=1)
+        target.add_instruction(gate)
+        prepared, _ = prepare_target(target)
+        expected = "x" if (angle, phase) == (pi, pi / 2) else "gpi"
+        assert set(prepared.operation_names) == {expected}
+
+
 def test_native_target_legacy_angle_bounds() -> None:
     """Accept bounded targets with the Qiskit 2.2-2.5 serialization schema."""
 

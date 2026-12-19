@@ -82,7 +82,7 @@ def test_ibm_device_compilation(name: str) -> None:
         )
         for item in result.data
     )
-    assert result.count_ops().get("rzz", 0) == (2 if name.endswith("fractional") else 0)
+    assert ("rzz" in result.count_ops()) == name.endswith("fractional")
 
 
 def _measurement_probabilities(circuit: QuantumCircuit) -> dict[str, float]:
@@ -514,6 +514,26 @@ def test_mapped_loop_jump() -> None:
     assert core.sample(result, shots=4, seed=1) == {"01": 4}
 
 
+@pytest.mark.parametrize("level", [BenchmarkLevel.NATIVEGATES, BenchmarkLevel.MAPPED])
+def test_fixed_angle_variants(level: BenchmarkLevel) -> None:
+    """MQT Core emits RX for both angles even when Qiskit gives them different keys."""
+    op = core.CompilerTarget.OperationCapability
+    target = core.CompilerTarget(
+        1,
+        connectivity=core.CompilerTarget.Connectivity.all_to_all(),
+        native_operations=core.CompilerTarget.NativeOperations([
+            op("rx", 1, 1, fixed_parameters=[np.pi]),
+            op("rx", 1, 1, fixed_parameters=[np.pi / 2]),
+            op("u", 1, 3),
+        ]),
+    ).to_qiskit()
+    source = QuantumCircuit(1)
+    source.rx(np.pi / 2, 0)
+    result = get_benchmark(source, level, target=target, compiler="mqt")
+    assert result.count_ops() == {"rx": 1}
+    assert Operator(result).equiv(Operator(source))
+
+
 def test_fixed_rx_gate_validation_rejects_unavailable_angle(monkeypatch: pytest.MonkeyPatch) -> None:
     """Reject exported rotations outside the requested target."""
     target = get_target_for_gateset("rigetti", 2)
@@ -567,7 +587,7 @@ def test_native_compilation_preserves_logical_wires(ending: str, *, idle_qubit: 
 @pytest.mark.parametrize("mapped", [False, True])
 @pytest.mark.parametrize("symbolic", [False, True])
 def test_fractional_heron_mqt(*, mapped: bool, symbolic: bool) -> None:
-    """Core keeps numeric fractional entanglers and safely lowers unknown angles."""
+    """MQT Core folds numeric and symbolic rotations into the device angle range."""
     target = get_target_for_gateset("ibm_heron_fractional", 2)
     compile_circuit = get_benchmark_mapped if mapped else get_benchmark_native_gates
     theta = Parameter("theta")
@@ -576,13 +596,14 @@ def test_fractional_heron_mqt(*, mapped: bool, symbolic: bool) -> None:
         circuit = QuantumCircuit(2)
         circuit.rzz(parameter, 0, 1)
         result = compile_circuit(circuit, None, target, compiler="mqt", random_parameters=False)
-        assert all(
-            target.instruction_supported(item.operation.name, parameters=item.operation.params) for item in result.data
-        )
-        assert result.count_ops()["rzz"] == (2 if symbolic else 1)
+        assert "rzz" in result.count_ops()
         for angle in angles if symbolic else (parameter,):
             bound_circuit = circuit.assign_parameters({theta: angle}) if symbolic else circuit
             bound_result = result.assign_parameters({theta: angle}) if symbolic else result
+            assert all(
+                target.instruction_supported(item.operation.name, parameters=item.operation.params)
+                for item in bound_result.data
+            )
             assert np.allclose(Operator.from_circuit(bound_result).data, Operator(bound_circuit).data)
 
 

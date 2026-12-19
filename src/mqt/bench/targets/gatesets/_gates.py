@@ -33,54 +33,79 @@
 # limitations under the License.
 
 
-# MQT Bench adapted the IonQ gates to use radians and added native gate definitions.
+# MQT Bench uses radians and the gate definitions of MQT Core.
 
 """Custom gates and fixed rotations for native targets."""
 
 from __future__ import annotations
 
 from functools import cache
-from math import pi
+from math import isclose, pi
 from typing import TYPE_CHECKING
 
-import numpy as np
-from qiskit import QuantumCircuit
-from qiskit.circuit import Gate, Parameter
-from qiskit.circuit.library import RXGate
+from qiskit.circuit import Gate, Parameter, QuantumCircuit
+from qiskit.circuit.library import RGate, RXGate
 from qiskit.circuit.library.standard_gates import get_standard_gate_name_mapping
 
 if TYPE_CHECKING:
     from qiskit.circuit import Instruction, ParameterExpression
 
 FIXED_RX = {"rxpi": pi, "rxpidg": -pi, "rxpi2": pi / 2, "rxpi2dg": -pi / 2}
+# The R angle and the global phase of each native gate in MQT Core.
+_NATIVE_R = {"gpi": (pi, pi / 2), "gpi2": (pi / 2, 0.0)}
 
 
-class GPIGate(Gate):
+def gate_alias(name: str, gate: Gate) -> Gate:
+    """Wrap a standard gate so Qiskit preserves the target's name through QPY."""
+    alias = Gate(name, gate.num_qubits, gate.params)
+    alias.definition = QuantumCircuit(gate.num_qubits)
+    alias.definition.append(gate, range(gate.num_qubits))
+    return alias
+
+
+def fixed_rx_angle(angle: float) -> float | None:
+    """Match a fixed RX rotation with MQT Core's absolute tolerance."""
+    return next((a for a in FIXED_RX.values() if isclose(angle, a, rel_tol=0.0, abs_tol=1e-15)), None)
+
+
+def matches_gpi(operation: object, name: str) -> bool:
+    """Recognize MQT Core's single R gate without Qiskit's tolerant equality."""
+    if type(operation) is not Gate or operation.name != name or operation.num_qubits != 1:
+        return False
+    if len(operation.params) != 1 or not isinstance(operation.params[0], Parameter):
+        return False
+    definition = operation.definition
+    if definition is None or definition.num_qubits != 1 or definition.num_clbits or len(definition.data) != 1:
+        return False
+    theta, phase = _NATIVE_R[name]
+    rotation = definition.data[0].operation
+    return (
+        definition.global_phase == phase and type(rotation) is RGate and rotation.params == [theta, operation.params[0]]
+    )
+
+
+class _NativeGate(Gate):
+    def _define(self) -> None:
+        """Use the same phase convention as QDMI targets in MQT Core."""
+        theta, phase = _NATIVE_R[self.name]
+        self.definition = QuantumCircuit(1, global_phase=phase)
+        self.definition.r(theta, self.params[0], 0)
+
+
+class GPIGate(_NativeGate):
     """GPI(phi) = i * R(pi, phi), with phase in radians."""
 
     def __init__(self, phi: ParameterExpression | float, label: str | None = None) -> None:
         """Create new GPI gate."""
         super().__init__("gpi", 1, [phi], label=label)
 
-    def _define(self) -> None:
-        """Define the GPI gate."""
-        qc = QuantumCircuit(1, global_phase=np.pi / 2)
-        qc.r(np.pi, self.params[0], 0)
-        self.definition = qc
 
-
-class GPI2Gate(Gate):
+class GPI2Gate(_NativeGate):
     """GPI2(phi) = R(pi / 2, phi), with phase in radians."""
 
     def __init__(self, phi: ParameterExpression | float, label: str | None = None) -> None:
         """Create new GPI2 gate."""
         super().__init__("gpi2", 1, [phi], label=label)
-
-    def _define(self) -> None:
-        """Define the GPI2 gate."""
-        qc = QuantumCircuit(1)
-        qc.r(np.pi / 2, self.params[0], 0)
-        self.definition = qc
 
 
 @cache

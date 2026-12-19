@@ -36,7 +36,7 @@ classifiers = [
   "Typing :: Typed",
 ]
 dependencies = [
-  "mqt-core>=4.2",
+  "mqt-core>=4.3.0.dev0",
   "networkx>=2.8.8",
   "numpy>=2",
   "numpy>=2.1; python_version>='3.13'",
@@ -106,6 +106,9 @@ docs = [
 
 [tool.uv]
 required-version = ">=0.13.4"
+
+[tool.uv.sources]
+mqt-core = { git = "https://github.com/munich-quantum-toolkit/core.git", rev = "688dc351f0a2c7b3acdd477ee121193a09e377f9" }
 
 [tool.uv.build-backend]
 module-name = "mqt.bench"

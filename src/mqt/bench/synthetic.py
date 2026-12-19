@@ -15,7 +15,9 @@ from math import pi
 from random import Random
 from typing import TYPE_CHECKING, NamedTuple
 
-from qiskit.circuit import Gate, QuantumCircuit
+from qiskit.circuit import Gate, ParameterExpression, QuantumCircuit
+
+from .targets.gatesets._gates import gate_alias
 
 if TYPE_CHECKING:
     from qiskit.circuit import Instruction
@@ -36,19 +38,17 @@ def _placements(target: Target) -> dict[tuple[int, ...], list[Instruction]]:
         gate = target.operation_from_name(name)
         if not isinstance(gate, Gate) or gate.num_qubits not in (1, 2) or name == "id":
             continue
-        if gate.is_parameterized():
+        # Qiskit's is_parameterized() can miss free angles in controlled gates.
+        if any(isinstance(param, ParameterExpression) and param.parameters for param in gate.params):
             template = QuantumCircuit(gate.num_qubits)
             template.append(gate, range(gate.num_qubits))
             template.assign_parameters([pi / 4] * template.num_parameters, inplace=True)
             gate = template.data[0].operation
             if not target.instruction_supported(operation_name=name, parameters=gate.params):
                 continue
-        if gate.name != name:
-            # Qiskit restores a standard gate's canonical name even if a target uses an alias.
-            alias = Gate(name, gate.num_qubits, gate.params)
-            alias.definition = QuantumCircuit(gate.num_qubits)
-            alias.definition.append(gate, range(gate.num_qubits))
-            gate = alias
+        # MQT Core generates distinct target keys for fixed angles of the same native gate.
+        if gate.name != name and name not in getattr(target, "variant_keys", ()):
+            gate = gate_alias(name, gate)
         locations = target[name]
         for sites in permutations(range(target.num_qubits), gate.num_qubits) if None in locations else locations:
             placements.setdefault(sites, []).append(gate)
