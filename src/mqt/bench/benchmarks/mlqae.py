@@ -17,9 +17,10 @@ from __future__ import annotations
 import math
 
 import numpy as np
-from qiskit.circuit import ClassicalRegister, ForLoopOp, QuantumCircuit, QuantumRegister
+from qiskit.circuit import ClassicalRegister, QuantumCircuit, QuantumRegister
 from qiskit.circuit.library import grover_operator
 
+from ._loops import append_loop
 from ._registry import register_benchmark
 
 
@@ -84,7 +85,7 @@ def create_circuit(
             if for_loop:
                 body = QuantumCircuit(q)
                 body.append(operator.to_gate(), body.qubits)
-                qc.append(ForLoopOp(range(m_k), None, body), qc.qubits)
+                append_loop(qc, body, m_k)
             else:
                 qc.compose(operator.power(m_k), q, inplace=True)
 

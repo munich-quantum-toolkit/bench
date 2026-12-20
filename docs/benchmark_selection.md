@@ -29,6 +29,11 @@ for name, description in sorted(get_benchmark_catalog().items()):
 Markdown("\n".join(rows))
 ```
 
+For `grover`, `mlqae` and `qwalk`, pass `for_loop=True` to store repeated
+operations as structured loops. MQT Bench nests loops when the repetition count
+exceeds Qiskit's index range. This keeps the circuit description compact.
+Executing the circuit still requires every iteration.
+
 ## Ideal measurement results
 
 Use `get_reference_spec(circuit)` to check noise-free outcomes for `ghz`,
