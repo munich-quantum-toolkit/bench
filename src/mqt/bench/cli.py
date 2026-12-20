@@ -40,6 +40,11 @@ def _benchmark_options(text: str) -> dict[str, object]:
         if name in {"balanced", "dynamic", "exact", "for_loop"} and not isinstance(value, bool):
             msg = f"{name} must be a JSON boolean (true or false)."
             raise argparse.ArgumentTypeError(msg)
+        if name in {"rotation_blocks", "entanglement_blocks"} and not (
+            isinstance(value, str) or (isinstance(value, list) and all(isinstance(gate, str) for gate in value))
+        ):
+            msg = f"{name} must be a gate name or an array of gate names."
+            raise argparse.ArgumentTypeError(msg)
         if name in {"state_preparation", "coin_state_preparation"} and value is not None:
             msg = f"{name} requires the Python API to pass a QuantumCircuit."
             raise argparse.ArgumentTypeError(msg)
