@@ -48,6 +48,11 @@ that minor releases may include breaking changes.
 
 ### Fixed
 
+- 🐛 Keep large repetition counts compact with `for_loop=True` in Grover,
+  maximum likelihood amplitude estimation and quantum walk circuits ([#1235])
+  ([**@simon1hofmann**])
+- 🐛 Check that Qiskit can read wide QPY exports before writing to a stream or
+  replacing an existing file ([#1235]) ([**@simon1hofmann**])
 - 🐛 Correct the phases of controlled rotations in amplitude estimation.
   Regenerate wide `ae` circuits and their reference results ([#1209])
   ([**@simon1hofmann**])
@@ -358,6 +363,7 @@ _📚 Refer to the [GitHub Release Notes] for previous changelogs._
 
 <!-- PR links (sorted by PR number in descending order) -->
 
+[#1235]: https://github.com/munich-quantum-toolkit/bench/pull/1235
 [#1228]: https://github.com/munich-quantum-toolkit/bench/pull/1228
 [#1227]: https://github.com/munich-quantum-toolkit/bench/pull/1227
 [#1220]: https://github.com/munich-quantum-toolkit/bench/pull/1220
