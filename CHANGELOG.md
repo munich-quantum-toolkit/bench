@@ -52,6 +52,8 @@ that minor releases may include breaking changes.
 
 ### Fixed
 
+- 🐛 Export circuits when the benchmark size is a NumPy integer ([#1237])
+  ([**@simon1hofmann**])
 - 🐛 Correct the phases of controlled rotations in amplitude estimation.
   Regenerate wide `ae` circuits and their reference results ([#1209])
   ([**@simon1hofmann**])

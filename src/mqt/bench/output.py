@@ -95,11 +95,7 @@ def _format_coupling_map(target: Target) -> str:
         return "all-to-all"
     graph = coupling.graph
     width = coupling.size()
-    if (
-        graph.num_edges() == width * (width - 1)
-        and not graph.has_parallel_edges()
-        and not any(graph.has_edge(q, q) for q in range(width))
-    ):
+    if graph.num_edges() == width * (width - 1) and not any(graph.has_edge(q, q) for q in range(width)):
         return "all-to-all"
     return str([list(edge) for edge in coupling.get_edges()])
 
