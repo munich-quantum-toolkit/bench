@@ -15,7 +15,6 @@ import io
 import json
 import random
 import re
-import sys
 from enum import StrEnum
 from functools import cache
 from importlib import metadata
@@ -516,34 +515,6 @@ def test_for_loop_option(benchmark_name: str, num_qubits: int, expected_iteratio
     assert circuit.count_ops()["for_loop"] == 1
     loop = next(instruction.operation for instruction in circuit.data if isinstance(instruction.operation, ForLoopOp))
     assert loop.params[0] == range(expected_iterations)
-
-
-def test_large_loop_counts(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Keep long schedules compact and preserve the number of body executions."""
-    init = ForLoopOp.__init__
-
-    def checked_loop(
-        self: ForLoopOp,
-        indexset: range,
-        loop_parameter: Parameter | None,
-        body: QuantumCircuit,
-        label: str | None = None,
-    ) -> None:
-        # Stop a regression before Qiskit tries to materialize the entire range.
-        assert indexset.stop <= sys.maxsize
-        init(self, indexset, loop_parameter, body, label)
-
-    def iterations(circuit: QuantumCircuit) -> int:
-        loops = [item.operation for item in circuit if isinstance(item.operation, ForLoopOp)]
-        return sum(len(loop.params[0]) * iterations(loop.blocks[0]) for loop in loops) if loops else 1
-
-    monkeypatch.setattr(ForLoopOp, "__init__", checked_loop)
-    walk = create_circuit("qwalk", 2, depth=2**63, for_loop=True)
-    assert iterations(walk) == 2**63
-    grover = create_circuit("grover", 128, for_loop=True)
-    assert iterations(grover) == grover.metadata["mqt_bench_generation"]["reference"]["iterations"]
-    estimation = create_circuit("mlqae", 2, num_rounds=64, for_loop=True)
-    assert iterations(estimation) == 2**64 - 1
 
 
 @pytest.mark.parametrize(("num_qubits", "fmt"), [(4, OutputFormat.QASM2), (40, OutputFormat.QASM3)])

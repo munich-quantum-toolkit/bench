@@ -48,9 +48,6 @@ that minor releases may include breaking changes.
 
 ### Fixed
 
-- 🐛 Keep large repetition counts compact with `for_loop=True` in Grover,
-  maximum likelihood amplitude estimation and quantum walk circuits ([#1235])
-  ([**@simon1hofmann**])
 - 🐛 Check that Qiskit can read wide QPY exports before writing to a stream or
   replacing an existing file ([#1235]) ([**@simon1hofmann**])
 - 🐛 Correct the phases of controlled rotations in amplitude estimation.

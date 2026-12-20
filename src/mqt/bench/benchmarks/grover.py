@@ -12,10 +12,9 @@ from __future__ import annotations
 
 from math import pi, sqrt
 
-from qiskit.circuit import AncillaRegister, QuantumCircuit, QuantumRegister
+from qiskit.circuit import AncillaRegister, ForLoopOp, QuantumCircuit, QuantumRegister
 from qiskit.circuit.library import grover_operator
 
-from ._loops import append_loop
 from ._registry import record_reference, register_benchmark
 
 
@@ -54,7 +53,7 @@ def create_circuit(num_qubits: int, *, for_loop: bool = False) -> QuantumCircuit
     if for_loop:
         body = QuantumCircuit(q, flag)
         body.append(operator.to_gate(), body.qubits)
-        append_loop(qc, body, iterations)
+        qc.append(ForLoopOp(range(iterations), None, body), qc.qubits)
     else:
         qc.compose(operator.power(iterations), inplace=True)
     qc.measure_all()

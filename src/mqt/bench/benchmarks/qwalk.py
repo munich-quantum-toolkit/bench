@@ -10,9 +10,8 @@
 
 from __future__ import annotations
 
-from qiskit.circuit import QuantumCircuit, QuantumRegister
+from qiskit.circuit import ForLoopOp, QuantumCircuit, QuantumRegister
 
-from ._loops import append_loop
 from ._registry import register_benchmark
 
 
@@ -75,7 +74,7 @@ def create_circuit(
         walk.x(coin)
 
         if for_loop:
-            append_loop(qc, walk, depth)
+            qc.append(ForLoopOp(steps, None, walk), qc.qubits)
         elif depth > 1:
             for _ in steps:
                 qc.compose(walk, inplace=True)
