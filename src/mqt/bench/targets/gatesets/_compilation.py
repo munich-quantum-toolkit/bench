@@ -61,16 +61,12 @@ def _gate_equivalence(target: Target, name: str) -> tuple[Gate, Gate, float] | N
         gate_type = GPIGate if name == "gpi" else GPI2Gate
         if type(operation) is not gate_type and not matches_gpi(operation, name):
             return None
-        if not target.instruction_supported(name, parameters=[0.0]):
-            return None
         return (XGate(), GPIGate(0.0), 0.0) if name == "gpi" else (SXGate(), GPI2Gate(0.0), pi / 4)
 
     if type(operation) is not RXGate or operation.is_parameterized():
         return None
     angle = fixed_rx_angle(operation.params[0])
     if angle is None or (name in FIXED_RX and operation.params != [FIXED_RX[name]]):
-        return None
-    if not target.instruction_supported(name, parameters=operation.params):
         return None
     standard = XGate() if abs(angle) == pi else SXGate() if angle > 0 else SXdgGate()
     gate = operation if name == "rx" else gate_alias(name, operation)
@@ -90,7 +86,9 @@ def prepare_target(target: Target, *, native_num_qubits: int | None = None) -> t
         alias = _gate_equivalence(target, name)
         if alias is None:
             continue
-        standard_gate = alias[0]
+        standard_gate, replacement, _ = alias
+        if not target.instruction_supported(name, parameters=replacement.params):
+            continue
         if standard_gate.name in target.operation_names and (
             (native and name in {"gpi", "gpi2"}) or target.operation_from_name(standard_gate.name) != standard_gate
         ):

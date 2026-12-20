@@ -88,6 +88,9 @@ def compile_circuit(
             "seed": options.seed,
             "enable_statistics": options.enable_statistics,
             "enable_timing": options.enable_timing,
+            "preserve_unitary": options.preserve_unitary,
+            "verify": options.verify,
+            "verification_tolerance": options.verification_tolerance,
             "mapping": {
                 "trials": options.mapping.trials,
                 "iterations": options.mapping.iterations,

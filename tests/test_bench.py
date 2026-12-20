@@ -1788,11 +1788,10 @@ def test_quake_export(level: BenchmarkLevel, tmp_path: Path) -> None:
             assert f'"quake.mz"(%q{q}) <{{registerName = "c{bit}"}}>' in text
     assert text.count('"quake.z"') == text.count("array<i32: 0, 1, 1>") == 2
     assert "arith.constant" in text
-    if hasattr(QCProgram, "from_quake"):
-        restored = QCProgram.from_quake(text).to_qiskit()
-        restored.remove_final_measurements()
-        circuit.remove_final_measurements()
-        assert Operator(restored).equiv(Operator(circuit))
+    restored = QCProgram.from_quake(text).to_qiskit()
+    restored.remove_final_measurements()
+    circuit.remove_final_measurements()
+    assert Operator(restored).equiv(Operator(circuit))
 
 
 def test_quake_gate_modifiers() -> None:

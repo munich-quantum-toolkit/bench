@@ -41,8 +41,8 @@ your own Qiskit circuit.
   append the inverse circuit, and measure the active qubits. Choose a circuit
   that can be inverted after its final measurements are removed. Mid-circuit
   measurements and resets, for example, prevent inversion and raise
-  `ValueError`. At the mapped level, each active physical qubit must support
-  measurement.
+  `ValueError`. Native mirrors add logical readout even for a gate set without
+  measurements. Mapped mirrors require readout on each active physical qubit.
 - **`encoding`**: Apply `"steane"` or `"shor"` at `BenchmarkLevel.ALG`, or use
   `""` for no encoding. Other levels ignore this option with a warning. See
   {doc}`error_correction` for examples and export limitations.
@@ -77,6 +77,11 @@ MQT Bench uses compilation seed `10` and eight mapping trials by default.
 recompilation. The benchmark `seed` controls circuit generation and parameter
 binding.
 
+MQT Core can remove phase gates that do not affect the measurement results. If
+you plan to remove the final measurements and reuse the compiled circuit, pass
+`CompilationOptions(preserve_unitary=True)` to retain relative phases. MQT Bench
+handles this automatically for mirror circuits.
+
 ```bash
 mqt-bench --compiler mqt --algorithm ghz --num-qubits 3 \
   --level mapped --target iqm_crystal_5 --compiler-seed 17 --mapping-trials 8 --save
@@ -87,9 +92,10 @@ For `compiler="mqt"`, use targets with a continuous synthesis basis, such as
 [target compilation guide] for supported bases and control flow.
 
 MQT Core output filenames contain `_mqt_`. Circuit metadata and QASM/QPY exports
-record the compiler version and requested options.
+record the compiler version and options, including the verification settings.
+They omit local trace file paths.
 
-[target compilation guide]: https://github.com/munich-quantum-toolkit/core/blob/688dc351f0a2c7b3acdd477ee121193a09e377f9/docs/mlir/target_compilation.md
+[target compilation guide]: https://github.com/munich-quantum-toolkit/core/blob/0f70c5a7e2b4ebb70920477316bb922ea4a3b607/docs/mlir/target_compilation.md
 
 ## QIR output
 
@@ -136,11 +142,11 @@ Custom instructions cannot reuse Qiskit's standard instruction names. Bind all
 parameters first. Use a distinct classical bit per measurement. Classical
 control flow and timing instructions are unsupported.
 
-If your MQT Core version provides `QCProgram.from_quake`, pass it the exported
-text. The importer requires at least one measurement. Measure each qubit at most
-once, after its last operation. MQT Core returns the measured qubits in
-allocation order. Before import, record the `cN` names from the exported MLIR to
-recover Qiskit's classical bit order when the layout permutes the measurements.
+Pass the exported text to `QCProgram.from_quake` in MQT Core. The importer
+requires at least one measurement. Measure each qubit at most once, after its
+last operation. MQT Core returns the measured qubits in allocation order. Before
+import, record the `cN` names from the exported MLIR to recover Qiskit's
+classical bit order when the layout permutes the measurements.
 
 ## Native Gate-Set Support
 
@@ -276,7 +282,9 @@ MQT Bench defines IonQ's GPI and GPI2 gates with the same angles and global
 phases as MQT Core. Direct IQM CZ links work in both directions. On Braket,
 virtual Z rotations on IBEX and Forte have zero duration and error when both
 values are missing. For custom device IDs, select these conventions explicitly
-with `provider="iqm"` or `provider="braket"`.
+with `provider="iqm"` or `provider="braket"`. If MQT Bench adds a virtual RZ
+that the driver omits, the original device target can reject that gate during
+export.
 
 Other local MQT Core models include `mqt.sc.ibm.heron`, `mqt.sc.ibm.nighthawk`,
 `mqt.sc.iqm.garnet` and `mqt.sc.iqm.emerald`. Use `compiler="qiskit"` for
