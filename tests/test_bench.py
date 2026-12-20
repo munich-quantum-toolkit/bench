@@ -554,6 +554,7 @@ def test_iqpe(exact: bool) -> None:
     reference = create_circuit("qpeexact" if exact else "qpeinexact", 4)
     reference.remove_final_measurements()
     expected = Statevector(reference).probabilities(qargs=[0, 1, 2])
+    assert np.isclose(expected.max(), 1) == exact
     counts = np.zeros(8)
     for seed in range(256):
         counts[int(_run_with_control_flow(qc, seed=seed), 2)] += 1
@@ -1685,6 +1686,18 @@ def test_generate_filename(
     if compiler == "mqt":
         expected = expected.replace("_opt2_", "_mqt_")
     assert filename == expected
+
+
+@pytest.mark.parametrize(
+    ("links", "expected"),
+    [(None, "all-to-all"), ([(0, 1), (1, 0)], "all-to-all"), ([(1, 0), (0, 0)], "[[1, 0], [0, 0]]")],
+)
+def test_header_connectivity(links: list[tuple[int, int]] | None, expected: str) -> None:
+    """A self-loop cannot replace the missing direction of a coupling."""
+    target = Target(num_qubits=2)
+    target.add_instruction(CXGate(), None if links is None else dict.fromkeys(links))
+    header = generate_header(OutputFormat.QASM3, BenchmarkLevel.MAPPED, target)
+    assert f"// Coupling map: {expected}" in header
 
 
 def test_generate_header_minimal(monkeypatch: pytest.MonkeyPatch) -> None:

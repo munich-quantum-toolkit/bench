@@ -166,7 +166,10 @@ serialization succeeds.
 
 {func}`~mqt.bench.output.write_circuit` also accepts an explicit file path or a
 stream. Use a text stream for OpenQASM and a binary stream for QPY. Supply the
-circuit's generation level and, for native or mapped circuits, its target.
+circuit's generation level and, for native or mapped circuits, its target. For
+mapped circuits, the MQT Bench header lists the directed links in the target's
+coupling map. It uses `all-to-all` when every pair of qubits is connected in
+both directions.
 
 Circuits returned by `get_benchmark` record the benchmark name, size, level,
 compilation settings, and explicitly supplied JSON-serializable factory options

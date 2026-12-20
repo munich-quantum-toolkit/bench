@@ -10,12 +10,12 @@
 
 from __future__ import annotations
 
-import random
 from fractions import Fraction
 
 import numpy as np
 from qiskit.circuit import ClassicalRegister, QuantumCircuit, QuantumRegister
 
+from ._qpe import sample_phase
 from ._registry import register_benchmark
 
 
@@ -46,25 +46,13 @@ def create_circuit(
     c = ClassicalRegister(num_iterations, "c")
     qc = QuantumCircuit(ancilla, psi, c, name="iqpe")
 
-    # get random n-bit string as target phase
-    theta = 0
-    rng = random.Random(seed)
-    if exact:
-        while theta == 0:
-            theta = rng.getrandbits(num_iterations)
-        lam = Fraction(theta, 1 << num_iterations)  # phase to be estimated
-
-    elif not exact:
-        while theta == 0 or (theta & 1) == 0:  # Ensure an odd theta so phase cannot be exactly represented with n bits
-            theta = rng.getrandbits(num_iterations + 1)
-        lam = Fraction(theta, 1 << (num_iterations + 1))  # phase to be estimated, with extra bit
-
+    _, phase = sample_phase(num_iterations, seed, exact=exact)
     qc.x(psi)  # prepare |1> state
 
     for i in range(num_iterations, 0, -1):  # start from n
         qc.h(ancilla[0])  # put ancilla in superposition
 
-        frac = (lam * (1 << (i - 1))) % 1  # exact Fraction in [0, 1)
+        frac = (phase * (1 << (i - 1))) % 1  # exact Fraction in [0, 1)
         angle = 2 * np.pi * frac  # in [0, 2*pi)
         qc.cp(angle, psi, ancilla[0])
 

@@ -10,14 +10,13 @@
 
 from __future__ import annotations
 
-import random
-from fractions import Fraction
+from typing import TYPE_CHECKING
 
-import numpy as np
-from qiskit.circuit import ClassicalRegister, QuantumCircuit, QuantumRegister
-from qiskit.synthesis import synth_qft_full
+from ._qpe import build_qpe
+from ._registry import register_benchmark
 
-from ._registry import record_reference, register_benchmark
+if TYPE_CHECKING:
+    from qiskit.circuit import QuantumCircuit
 
 
 @register_benchmark("qpeexact", description="Quantum Phase Estimation (QPE) exactly representable phase")
@@ -35,36 +34,4 @@ def create_circuit(num_qubits: int, seed: int | None = 10) -> QuantumCircuit:
         msg = "Number of qubits must be at least 2 for QPE exact."
         raise ValueError(msg)
 
-    num_qubits = num_qubits - 1  # because of ancilla qubit
-    q = QuantumRegister(num_qubits, "q")
-    psi = QuantumRegister(1, "psi")
-    c = ClassicalRegister(num_qubits, "c")
-    qc = QuantumCircuit(q, psi, c, name="qpeexact")
-
-    # get random n-bit string as target phase
-    rng = random.Random(seed)
-    theta = 0
-    while theta == 0:
-        theta = rng.getrandbits(num_qubits)
-    lam = Fraction(theta, 1 << (num_qubits - 1))
-
-    qc.x(psi)
-    qc.h(q)
-
-    for i in range(num_qubits):
-        angle = (lam * (1 << i)) % 2
-        if angle > 1:
-            angle -= 2
-        if angle != 0:
-            qc.cp(angle * np.pi, psi, q[i])
-
-    qc.compose(
-        synth_qft_full(num_qubits=num_qubits, inverse=True),
-        inplace=True,
-        qubits=list(range(num_qubits)),
-    )
-    qc.barrier()
-    qc.measure(q, c)
-
-    record_reference(qc, "exact", outcome=f"{theta:0{num_qubits}b}")
-    return qc
+    return build_qpe(num_qubits, seed, exact=True)

@@ -88,6 +88,22 @@ def _write_qir(
         destination.write(program.to_bitcode())
 
 
+def _format_coupling_map(target: Target) -> str:
+    """Keep the original order of directed links unless every pair is connected."""
+    coupling = target.build_coupling_map()
+    if coupling is None:
+        return "all-to-all"
+    graph = coupling.graph
+    width = coupling.size()
+    if (
+        graph.num_edges() == width * (width - 1)
+        and not graph.has_parallel_edges()
+        and not any(graph.has_edge(q, q) for q in range(width))
+    ):
+        return "all-to-all"
+    return str([list(edge) for edge in coupling.get_edges()])
+
+
 def generate_header(
     fmt: OutputFormat,
     level: BenchmarkLevel,
@@ -136,9 +152,7 @@ def generate_header(
         lines.extend(f"// {line}" for line in f"Target: {target.description}".splitlines())
         lines.append(f"// Used gateset: {list(target.operation_names)}")
         if level == BenchmarkLevel.MAPPED:
-            c_map = target.build_coupling_map()
-            edges = [list(edge) for edge in c_map.get_edges()] if c_map else "all-to-all"
-            lines.append(f"// Coupling map: {edges}")
+            lines.append(f"// Coupling map: {_format_coupling_map(target)}")
 
     return "\n".join(lines) + "\n\n"
 

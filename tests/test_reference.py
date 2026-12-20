@@ -28,6 +28,7 @@ from mqt.bench.targets import get_device
 @pytest.mark.parametrize(
     ("name", "size", "options"),
     [
+        ("ghz", 1, {}),
         ("ghz", 4, {}),
         ("wstate", 4, {}),
         ("grover", 2, {}),
