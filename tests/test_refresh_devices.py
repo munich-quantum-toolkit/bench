@@ -153,8 +153,11 @@ def test_iqm_directional_calibrations(garnet: Mock, capture: _Capture) -> None:
     """A symmetric CZ cannot replace a distinct reading for the reverse link."""
     cz = _gate(garnet, "cz")
     placements = capture(_GARNET, "iqm")["operations"]["cz"]["placements"]
-    placements[0]["duration"] = 200
+    placements[0].update(duration=0, fidelity=0.0)
     placements.append({"sites": placements[0]["sites"][::-1], "duration": 230, "fidelity": 0.96})
+    reported = get_device(_GARNET)["cz"][tuple(placements[0]["sites"])]
+    assert reported.duration == 0
+    assert reported.error == 1
     cz.duration.return_value = 200
     with pytest.raises(ValueError, match="cz error") as loss:
         capture(_GARNET, "iqm")

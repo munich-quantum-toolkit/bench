@@ -74,12 +74,9 @@ def test_device_spec(name: str, width: int, single: tuple[str, ...], entangler: 
                 assert qubits[::-1] in target[gate]
             assert properties is not None
             if properties.duration is not None:
-                if two_qubit or gate == "measure":
-                    assert properties.duration > 0
-                else:
-                    assert properties.duration >= 0
+                assert properties.duration >= 0
             if properties.error is not None:
-                assert 0 <= properties.error < 1
+                assert 0 <= properties.error <= 1
 
 
 @pytest.mark.parametrize(("lookup", "kind"), [(get_device, "device"), (get_gateset, "gateset")])
