@@ -166,8 +166,6 @@ def _instruction_properties(
             msg = f"Invalid or duplicate operation placement {sites}."
             raise ValueError(msg)
         result[sites] = _properties(placement, tick, defaults)
-    if op.get("symmetric"):
-        add_reverse_cz(result)
     if not result:
         msg = "An operation must have at least one valid placement."
         raise ValueError(msg)
@@ -223,6 +221,8 @@ def target_from_snapshot(data: Snapshot, *, model: Snapshot | None = None) -> Ta
                 if pair not in couplings and not (op.get("symmetric") and pair[::-1] in couplings):
                     msg = f"The placement {pair} for {name!r} is absent from the coupling map."
                     raise ValueError(msg)
+        if op.get("symmetric"):
+            add_reverse_cz(properties)
         if model is not None and (
             definition is None or "placements" in op or data["coupling_map"] != model["coupling_map"]
         ):

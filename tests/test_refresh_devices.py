@@ -148,6 +148,10 @@ def test_iqm_refresh(capture: _Capture) -> None:
     assert circuit.count_ops()["cz"] == 60
     assert generate_routing_benchmark(target, 10, seed=42) == (circuit, layout)
 
+    # A uniform CZ calibration uses the coupling map for its placements.
+    del data["operations"]["cz"]["placements"]
+    assert get_device(_GARNET)["cz"].keys() == target["cz"].keys()
+
 
 def test_iqm_directional_calibrations(garnet: Mock, capture: _Capture) -> None:
     """A symmetric CZ cannot replace a distinct reading for the reverse link."""
