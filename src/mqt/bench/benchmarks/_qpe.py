@@ -13,6 +13,7 @@ from __future__ import annotations
 import random
 from fractions import Fraction
 from math import pi
+from operator import index
 
 from qiskit.circuit import ClassicalRegister, QuantumCircuit, QuantumRegister
 from qiskit.synthesis import synth_qft_full
@@ -33,7 +34,7 @@ def sample_phase(bits: int, seed: int | None, *, exact: bool) -> tuple[int, Frac
 
 def build_qpe(num_qubits: int, seed: int | None, *, exact: bool) -> QuantumCircuit:
     """Estimate the phase with one eigenstate qubit and an inverse QFT."""
-    bits = num_qubits - 1
+    bits = index(num_qubits) - 1
     theta, phase = sample_phase(bits, seed, exact=exact)
     q = QuantumRegister(bits, "q")
     psi = QuantumRegister(1, "psi")

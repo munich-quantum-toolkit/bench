@@ -11,6 +11,7 @@
 from __future__ import annotations
 
 from fractions import Fraction
+from operator import index
 
 import numpy as np
 from qiskit.circuit import ClassicalRegister, QuantumCircuit, QuantumRegister
@@ -40,7 +41,7 @@ def create_circuit(
         msg = "Number of qubits must be at least 2 for IQPE."
         raise ValueError(msg)
 
-    num_iterations = num_qubits - 1  # one ancilla qubit, rest for iterations
+    num_iterations = index(num_qubits) - 1  # one ancilla qubit, rest for iterations
     ancilla = QuantumRegister(1, "q")
     psi = QuantumRegister(1, "psi")
     c = ClassicalRegister(num_iterations, "c")

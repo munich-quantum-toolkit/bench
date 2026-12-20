@@ -572,6 +572,13 @@ def test_iqpe_feedback_threshold() -> None:
 
 
 @pytest.mark.parametrize("benchmark", ["qpeexact", "qpeinexact", "iqpe"])
+def test_phase_estimation_numpy_width(benchmark: str) -> None:
+    """A NumPy width must give the same phase as a Python integer."""
+    width = cast("int", np.int8(8))
+    assert create_circuit(benchmark, width, seed=2) == create_circuit(benchmark, 8, seed=2)
+
+
+@pytest.mark.parametrize("benchmark", ["qpeexact", "qpeinexact", "iqpe"])
 def test_phase_estimation_preserves_random_state(benchmark: str) -> None:
     """Constructing a benchmark must leave the application's random stream alone."""
     before = random.getstate()
