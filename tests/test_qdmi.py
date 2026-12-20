@@ -92,13 +92,46 @@ def test_mapped_mirror_requires_readout(monkeypatch: pytest.MonkeyPatch, *, part
 
 
 def test_iqm_cz(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Only direct IQM treats a reported CZ link as symmetric."""
+    """Applying IQM's CZ convention to a custom device must preserve its other gates."""
     operation = CompilerTarget.OperationCapability
-    device = _device(monkeypatch, operation("prx", 1, 2), operation("cz", 2, 0, [[1, 0]], fidelity=0.98))
+    device = _device(
+        monkeypatch,
+        operation("x", CompilerTarget.OperationArity.variadic(1), 0),
+        operation("rx", 1, 1, fixed_parameters=[pi]),
+        operation("rx", 1, 1, fixed_parameters=[pi / 2]),
+        operation("cz", 2, 0, [[1, 0]], fidelity=0.98),
+    )
     assert set(get_target_for_qdmi(device)["cz"]) == {(1, 0)}
     target = get_target_for_qdmi(device, provider="iqm")
     assert set(target["cz"]) == {(1, 0), (0, 1)}
     assert target["cz"][0, 1].error == pytest.approx(0.02)
+    assert "mcx" in target.operation_names
+    circuit = QuantumCircuit(2)
+    circuit.sx(0)
+    circuit.cz(0, 1)
+    result = get_benchmark(circuit, BenchmarkLevel.MAPPED, target=target, opt_level=0)
+    assert result.count_ops() == {"rx": 1, "cz": 1}
+
+
+@pytest.mark.parametrize("compiler", ["qiskit", "mqt"])
+@pytest.mark.parametrize("level", [BenchmarkLevel.NATIVEGATES, BenchmarkLevel.MAPPED])
+def test_mirror_keeps_terminal_phase(
+    monkeypatch: pytest.MonkeyPatch, compiler: Literal["qiskit", "mqt"], level: BenchmarkLevel
+) -> None:
+    """A CZ before readout must survive in both halves of a mirror."""
+    op = CompilerTarget.OperationCapability
+    gates = [op("rx", 1, 1, fixed_parameters=[pi / 2]), op("rz", 1, 1), op("cz", 2, 0)]
+    if level is BenchmarkLevel.MAPPED:
+        gates.append(op("measure", 1, 0))
+    target = get_target_for_qdmi(_device(monkeypatch, *gates))
+    circuit = QuantumCircuit(2, 2)
+    circuit.cz(0, 1)
+    circuit.measure([0, 1], [0, 1])
+    original = circuit.copy()
+    result = get_benchmark(circuit, level, target=target, compiler=compiler, generate_mirror_circuit=True)
+    assert result.count_ops()["cz"] == result.count_ops()["measure"] == 2
+    assert circuit == original
+    assert ("measure" in target.operation_names) == (level is BenchmarkLevel.MAPPED)
 
 
 def test_forte(monkeypatch: pytest.MonkeyPatch) -> None:

@@ -19,10 +19,10 @@ from typing import TYPE_CHECKING, Literal, Unpack, assert_never
 
 import numpy as np
 from qiskit import generate_preset_pass_manager
-from qiskit.circuit import CircuitError, ClassicalRegister, Gate, QuantumCircuit, SessionEquivalenceLibrary
+from qiskit.circuit import CircuitError, ClassicalRegister, Gate, Measure, QuantumCircuit, SessionEquivalenceLibrary
 from qiskit.compiler import transpile
 from qiskit.transpiler import Layout, Target, TranspilerError
-from qiskit.transpiler.passes import BasisTranslator, OptimizeCliffordT
+from qiskit.transpiler.passes import BarrierBeforeFinalMeasurements, BasisTranslator, OptimizeCliffordT
 
 from .benchmarks import create_circuit
 from .error_correction import get_available_encoding_names, get_transpiler
@@ -64,6 +64,8 @@ def _get_circuit(
     benchmark: str | QuantumCircuit,
     circuit_size: int | None,
     random_parameters: bool = True,
+    *,
+    mirror: bool = False,
     **kwargs: Unpack[ConfigurationOptions],
 ) -> tuple[QuantumCircuit, dict]:
     """Create a raw circuit and collect its generation settings.
@@ -72,6 +74,7 @@ def _get_circuit(
         benchmark: Name of the benchmark for which the circuit is to be created.
         circuit_size: Size of the circuit to be created, required when the benchmark is a name.
         random_parameters: Bind free parameters to sampled angles when True.
+        mirror: Preserve phases before readout when compiling a mirror.
         kwargs: Additional keyword arguments passed to the circuit creation.
 
     Returns:
@@ -103,6 +106,9 @@ def _get_circuit(
                 continue
     generation["options"] = options
 
+    if mirror and qc.num_clbits:
+        # Protect phases needed by the inverse while keeping readout visible to layout selection.
+        qc = BarrierBeforeFinalMeasurements()(qc)
     if random_parameters and qc.num_parameters:
         seed = kwargs.get("seed", 10)
         rng = np.random.default_rng(seed)
@@ -387,7 +393,9 @@ def get_benchmark_indep(
     compiler_options = kwargs.pop("compiler_options", None)
     _validate_compiler(compiler, opt_level, compiler_options)
 
-    circuit, generation = _get_circuit(benchmark, circuit_size, random_parameters, **kwargs)
+    circuit, generation = _get_circuit(
+        benchmark, circuit_size, random_parameters, mirror=generate_mirror_circuit, **kwargs
+    )
     if compiler == "mqt":
         return _get_mqt_benchmark(
             circuit, generation, compiler_options=compiler_options, generate_mirror_circuit=generate_mirror_circuit
@@ -436,8 +444,14 @@ def get_benchmark_native_gates(
     compiler_options = kwargs.pop("compiler_options", None)
     _validate_compiler(compiler, opt_level, compiler_options)
 
-    circuit, generation = _get_circuit(benchmark, circuit_size, random_parameters, **kwargs)
+    circuit, generation = _get_circuit(
+        benchmark, circuit_size, random_parameters, mirror=generate_mirror_circuit, **kwargs
+    )
     target = _as_qiskit_target(target)
+    if generate_mirror_circuit and "measure" not in target.operation_names:
+        # A native mirror adds logical readout even for a gate-only target.
+        target = deepcopy(target)
+        target.add_instruction(Measure())
 
     if compiler == "mqt":
         return _get_mqt_benchmark(
@@ -533,7 +547,9 @@ def get_benchmark_mapped(
     compiler_options = kwargs.pop("compiler_options", None)
     _validate_compiler(compiler, opt_level, compiler_options)
 
-    circuit, generation = _get_circuit(benchmark, circuit_size, random_parameters, **kwargs)
+    circuit, generation = _get_circuit(
+        benchmark, circuit_size, random_parameters, mirror=generate_mirror_circuit, **kwargs
+    )
     target = _as_qiskit_target(target)
     if compiler == "mqt":
         return _get_mqt_benchmark(

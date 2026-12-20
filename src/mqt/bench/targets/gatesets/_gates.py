@@ -84,28 +84,34 @@ def matches_gpi(operation: object, name: str) -> bool:
     )
 
 
-class _NativeGate(Gate):
-    def _define(self) -> None:
-        """Use the same phase convention as QDMI targets in MQT Core."""
-        theta, phase = _NATIVE_R[self.name]
-        self.definition = QuantumCircuit(1, global_phase=phase)
-        self.definition.r(theta, self.params[0], 0)
+def _gpi_definition(name: str, phi: ParameterExpression | float) -> QuantumCircuit:
+    """Use the same phase convention as QDMI targets in MQT Core."""
+    theta, phase = _NATIVE_R[name]
+    circuit = QuantumCircuit(1, global_phase=phase)
+    circuit.r(theta, phi, 0)
+    return circuit
 
 
-class GPIGate(_NativeGate):
+class GPIGate(Gate):
     """GPI(phi) = i * R(pi, phi), with phase in radians."""
 
     def __init__(self, phi: ParameterExpression | float, label: str | None = None) -> None:
         """Create new GPI gate."""
         super().__init__("gpi", 1, [phi], label=label)
 
+    def _define(self) -> None:
+        self.definition = _gpi_definition("gpi", self.params[0])
 
-class GPI2Gate(_NativeGate):
+
+class GPI2Gate(Gate):
     """GPI2(phi) = R(pi / 2, phi), with phase in radians."""
 
     def __init__(self, phi: ParameterExpression | float, label: str | None = None) -> None:
         """Create new GPI2 gate."""
         super().__init__("gpi2", 1, [phi], label=label)
+
+    def _define(self) -> None:
+        self.definition = _gpi_definition("gpi2", self.params[0])
 
 
 @cache

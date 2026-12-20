@@ -139,7 +139,13 @@ def test_symbolic_independent_circuit() -> None:
 @pytest.mark.parametrize("level", [BenchmarkLevel.INDEP, BenchmarkLevel.NATIVEGATES, BenchmarkLevel.MAPPED])
 def test_compiler_options(level: BenchmarkLevel, monkeypatch: pytest.MonkeyPatch) -> None:
     """Use caller options for compilation and target-specific mirror recompilation."""
-    options = core.CompilationOptions(seed=17, mapping=core.MappingOptions(trials=2, iterations=2, lookahead=0))
+    options = core.CompilationOptions(
+        seed=17,
+        mapping=core.MappingOptions(trials=2, iterations=2, lookahead=0),
+        preserve_unitary=True,
+        verify=True,
+        verification_tolerance=1e-8,
+    )
     adapter = import_module("mqt.bench._mqt_compiler")
     compile_circuit = Mock(wraps=adapter.compile_circuit)
     monkeypatch.setattr(adapter, "compile_circuit", compile_circuit)
@@ -171,6 +177,9 @@ def test_compiler_options(level: BenchmarkLevel, monkeypatch: pytest.MonkeyPatch
         "seed": 17,
         "enable_statistics": False,
         "enable_timing": False,
+        "preserve_unitary": True,
+        "verify": True,
+        "verification_tolerance": 1e-8,
         "mapping": {"trials": 2, "iterations": 2, "lookahead": 0, "search_memory_limit": 268435456},
     }
 

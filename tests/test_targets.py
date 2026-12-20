@@ -431,6 +431,8 @@ def test_native_output_can_be_controlled_and_recompiled(gateset: str, level: Ben
         ("rxpi2", RYGate(pi / 2)),
         ("gpi2", HGate()),
         ("gpi2", GPI2Gate(0.37)),
+        ("gpi", Gate("gpi", 1, [])),
+        ("gpi2", Gate("gpi2", 1, [Parameter("phi")])),
     ],
 )
 def test_native_gate_names_do_not_override_capabilities(name: str, operation: Gate) -> None:

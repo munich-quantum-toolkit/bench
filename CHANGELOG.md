@@ -50,6 +50,8 @@ that minor releases may include breaking changes.
 
 ### Fixed
 
+- 🐛 Keep phase gates before final measurements when compiling mirror circuits
+  ([#1216]) ([**@simon1hofmann**])
 - 🐛 Respect fixed gate angles in native and mapped Qiskit circuits. Check gate
   and readout restrictions on each physical qubit when mapping benchmarks,
   including mirror circuits ([#1216]) ([**@simon1hofmann**])
