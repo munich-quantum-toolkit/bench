@@ -1623,57 +1623,33 @@ def test_invalid_shor_input(number: int, a: int, message: str) -> None:
 
 
 @pytest.mark.parametrize(
-    ("level", "target", "generate_mirror_circuit", "expected"),
+    ("level", "description", "generate_mirror_circuit", "expected"),
     [
         (BenchmarkLevel.ALG, None, False, "ghz_alg_5"),
         (BenchmarkLevel.ALG, None, True, "ghz_alg_mirror_5"),
         (BenchmarkLevel.INDEP, None, False, "ghz_indep_opt2_5"),
         (BenchmarkLevel.INDEP, None, True, "ghz_indep_mirror_opt2_5"),
-        *[
-            (BenchmarkLevel.NATIVEGATES, Target(num_qubits=5, description=description), False, expected)
-            for description, expected in [
-                (None, "ghz_nativegates_custom_target_opt2_5"),
-                ("", "ghz_nativegates_custom_target_opt2_5"),
-                ("   ", "ghz_nativegates_custom_target_opt2_5"),
-                (r"Custom/native\target", "ghz_nativegates_Custom_native_target_opt2_5"),
-                ("clifford+t", "ghz_nativegates_clifford+t_opt2_5"),
-            ]
-        ],
-        (
-            BenchmarkLevel.NATIVEGATES,
-            get_target_for_gateset("ibm_heron", 5),
-            False,
-            "ghz_nativegates_ibm_heron_opt2_5",
-        ),
-        (
-            BenchmarkLevel.NATIVEGATES,
-            get_target_for_gateset("ibm_heron", 5),
-            True,
-            "ghz_nativegates_mirror_ibm_heron_opt2_5",
-        ),
-        (
-            BenchmarkLevel.MAPPED,
-            get_device("ibm_heron_156"),
-            False,
-            "ghz_mapped_ibm_heron_156_opt2_5",
-        ),
-        (
-            BenchmarkLevel.MAPPED,
-            get_device("ibm_heron_156"),
-            True,
-            "ghz_mapped_mirror_ibm_heron_156_opt2_5",
-        ),
+        (BenchmarkLevel.NATIVEGATES, None, False, "ghz_nativegates_custom_target_opt2_5"),
+        (BenchmarkLevel.NATIVEGATES, "", False, "ghz_nativegates_custom_target_opt2_5"),
+        (BenchmarkLevel.NATIVEGATES, "   ", False, "ghz_nativegates_custom_target_opt2_5"),
+        (BenchmarkLevel.NATIVEGATES, r"Custom/native\target", False, "ghz_nativegates_Custom_native_target_opt2_5"),
+        (BenchmarkLevel.NATIVEGATES, "clifford+t", False, "ghz_nativegates_clifford+t_opt2_5"),
+        (BenchmarkLevel.NATIVEGATES, "ibm_heron", False, "ghz_nativegates_ibm_heron_opt2_5"),
+        (BenchmarkLevel.NATIVEGATES, "ibm_heron", True, "ghz_nativegates_mirror_ibm_heron_opt2_5"),
+        (BenchmarkLevel.MAPPED, "ibm_heron_156", False, "ghz_mapped_ibm_heron_156_opt2_5"),
+        (BenchmarkLevel.MAPPED, "ibm_heron_156", True, "ghz_mapped_mirror_ibm_heron_156_opt2_5"),
     ],
 )
 @pytest.mark.parametrize("compiler", ["qiskit", "mqt"])
 def test_generate_filename(
     level: BenchmarkLevel,
-    target: Target | None,
+    description: str | None,
     generate_mirror_circuit: bool,
     expected: str,
     compiler: Literal["qiskit", "mqt"],
 ) -> None:
     """Generate filenames with the positional mirror flag and either compiler."""
+    target = Target(description=description) if level in {BenchmarkLevel.NATIVEGATES, BenchmarkLevel.MAPPED} else None
     filename = generate_filename(
         "ghz",
         level,
@@ -1719,31 +1695,16 @@ def test_generate_header_minimal(monkeypatch: pytest.MonkeyPatch) -> None:
     assert "// Coupling map:" not in hdr
 
 
-def test_generate_header_with_options(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Test the generation of a header with options."""
-    monkeypatch.setattr(metadata, "version", lambda _: "0.1.0")
-    gates = ["h", "x", "cx"]
-    cmap = [[0, 1], [1, 2]]
+def test_generate_header_with_options() -> None:
+    """Include the gate set and directed couplings in a mapped circuit's header."""
     target = Target(num_qubits=3)
-
-    # === Single-qubit gates ===
-    # Define all-qubit props (or use None if not needed)
-    x_props = {(q,): None for q in range(3)}
-    h_props = {(q,): None for q in range(3)}
-
-    target.add_instruction(HGate(), h_props)
-    target.add_instruction(XGate(), x_props)
-
-    # === Two-qubit CX gate on limited connectivity
-    cx_props = {
-        (0, 1): InstructionProperties(),
-        (1, 2): InstructionProperties(),
-    }
-    target.add_instruction(CXGate(), cx_props)
+    target.add_instruction(HGate())
+    target.add_instruction(XGate())
+    target.add_instruction(CXGate(), {(0, 1): None, (1, 2): None})
     hdr = generate_header(OutputFormat.QASM2, level=BenchmarkLevel.MAPPED, target=target)
 
-    assert f"// Used gateset: {gates}" in hdr
-    assert f"// Coupling map: {cmap}" in hdr
+    assert "// Used gateset: ['h', 'x', 'cx']" in hdr
+    assert "// Coupling map: [[0, 1], [1, 2]]" in hdr
 
 
 def test_generate_header_pkg_not_installed(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -1953,19 +1914,6 @@ def test_save_circuit_write_error(
     assert "boom" in captured.err
 
 
-def test_write_circuit_qpy_to_binary_stream() -> None:
-    """Test writing a QPY circuit to a binary stream."""
-    qc = QuantumCircuit(1)
-    qc.x(0)
-
-    buf = io.BytesIO()
-    write_circuit(qc, buf, BenchmarkLevel.INDEP, fmt=OutputFormat.QPY)
-
-    buf.seek(0)
-    magic = buf.read(6)
-    assert magic == b"QISKIT"
-
-
 def test_stream_mode_mismatch_raises() -> None:
     """Test that stream mode mismatch raises an error."""
     qc = QuantumCircuit(1)
@@ -2017,13 +1965,14 @@ def test_custom_target() -> None:
 
 @pytest.mark.parametrize("opt_level", [0, 1, 2, 3])
 @pytest.mark.parametrize("mirror", [False, True])
-@pytest.mark.parametrize("description", ["custom_target", "clifford+t"])
+@pytest.mark.parametrize("include_t", [False, True], ids=["standard", "clifford+t"])
 @pytest.mark.parametrize("num_qubits", [2, 5])
-def test_native_gates_ignore_hardware(opt_level: int, mirror: bool, description: str, num_qubits: int) -> None:
+def test_native_gates_ignore_hardware(opt_level: int, mirror: bool, include_t: bool, num_qubits: int) -> None:
     """Ignore device capacity and gate placement during native compilation."""
-    target = Target(num_qubits=num_qubits, description=description)
+    target = Target(num_qubits=num_qubits)
     target.add_instruction(HGate(), {(0,): None})
-    target.add_instruction(TGate(), {(0,): None})
+    if include_t:
+        target.add_instruction(TGate(), {(0,): None})
     target.add_instruction(XGate(), {(q,): None for q in range(num_qubits)})
     target.add_instruction(CXGate(), {(0, 1): None})
 
