@@ -23,7 +23,7 @@ from IPython.display import Markdown
 from mqt.bench.benchmarks import get_benchmark_catalog
 
 rows = ["| Name | Algorithm |", "| --- | --- |"]
-for name, description in sorted(get_benchmark_catalog().items()):
+for name, description in get_benchmark_catalog().items():
     factory = f"mqt.bench.benchmarks.{name}.create_circuit"
     rows.append(f"| {{func}}`{name} <{factory}>` | {description or name} |")
 Markdown("\n".join(rows))

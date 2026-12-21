@@ -87,11 +87,8 @@ def get_benchmark_description(benchmark_name: str) -> str:
 
 
 def get_benchmark_catalog() -> Mapping[str, str]:
-    """Return a mapping of benchmark names to their descriptions."""
-    registered = registered_benchmarks()
-    for name in sorted(_DISCOVERED_BENCHMARKS - registered.keys()):
-        _get_benchmark_info(name)
-    return {name: info.description for name, info in registered.items()}
+    """Return benchmark names and descriptions in alphabetical order."""
+    return {name: get_benchmark_description(name) for name in get_available_benchmark_names()}
 
 
 # ruff:file-ignore[any-type]
