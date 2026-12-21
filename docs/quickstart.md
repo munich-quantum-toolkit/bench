@@ -220,7 +220,12 @@ print(stream.getvalue())
 
 ### QPY
 
-Use QPY to retain the Qiskit circuit and its metadata in a binary file.
+Use QPY to retain the Qiskit circuit and its metadata in a binary file. Some
+Qiskit versions can write gates with more than 31 controls but cannot read them
+back. For circuits wider than 32 qubits, MQT Bench checks that the installed
+Qiskit can load the QPY data before it writes the destination. If the check
+fails, `write_circuit` raises `MQTBenchExporterError` and leaves the destination
+unchanged.
 
 ```{code-cell} ipython3
 from pathlib import Path
