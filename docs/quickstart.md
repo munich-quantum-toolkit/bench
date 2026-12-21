@@ -170,10 +170,11 @@ circuit's generation level and, for native or mapped circuits, its target.
 
 Circuits returned by `get_benchmark` record the benchmark name, size, level,
 compilation settings, and explicitly supplied JSON-serializable factory options
-in `qc.metadata["mqt_bench_generation"]`. Recompilation preserves the factory
-options. If parameters were bound, the record includes `parameter_seed`. To
-recreate a benchmark that uses a custom gate or state-preparation circuit, keep
-that object separately.
+in `qc.metadata["mqt_bench_generation"]`. If parameters were bound, the record
+includes `parameter_seed`. Recompiling a circuit preserves its factory options.
+Calling a registered custom factory starts a fresh record, even when the factory
+reuses a circuit from another benchmark. To recreate a benchmark that uses a
+custom gate or state-preparation circuit, keep that object separately.
 
 With MQT Core, `qc.metadata["mqt_bench_compiler"]` also records the compiler
 version and options. Its compilation seed is independent of the benchmark seed.
