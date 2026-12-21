@@ -16,7 +16,7 @@ import re
 import sys
 from enum import StrEnum
 from importlib import metadata
-from io import TextIOBase
+from io import BytesIO, TextIOBase
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import TYPE_CHECKING, Literal
@@ -24,6 +24,7 @@ from typing import TYPE_CHECKING, Literal
 from qiskit.qasm2 import dump as dump2
 from qiskit.qasm3 import dump as dump3
 from qiskit.qpy import dump as dump_qpy
+from qiskit.qpy import load as load_qpy
 from qiskit.version import __version__ as __qiskit_version__
 
 from .benchmark_generation import BenchmarkLevel
@@ -60,11 +61,21 @@ class MQTBenchExporterError(Exception):
     """Custom exception for errors arising during MQT Bench exporting operations."""
 
 
-def _attach_metadata(qc: QuantumCircuit, header: str) -> QuantumCircuit:
-    """Copy the circuit and add the MQT Bench header to its metadata."""
+def _write_qpy(qc: QuantumCircuit, destination: BinaryIO, header: str) -> None:
+    """Include the MQT Bench header and verify wide circuits before writing."""
     clone = qc.copy()
     clone.metadata = (clone.metadata or {}) | {"mqt_bench": header}
-    return clone
+    if qc.num_qubits <= 32:
+        dump_qpy(clone, destination)
+        return
+
+    # Qiskit can write gates with more than 31 controls that its reader rejects.
+    # Checking the payload also covers gates nested in definitions and loop bodies.
+    with BytesIO() as data:
+        dump_qpy(clone, data)
+        data.seek(0)
+        load_qpy(data)
+        destination.write(data.getvalue())
 
 
 def _write_qir(
@@ -257,7 +268,7 @@ def write_circuit(
             msg = "QPY output requires a *binary* stream."
             raise MQTBenchExporterError(msg)
         try:
-            dump_qpy(_attach_metadata(qc, header), destination)
+            _write_qpy(qc, destination, header)
         except Exception as exc:
             msg = f"Failed to write QPY stream. (Original error: {exc})"
             raise MQTBenchExporterError(msg) from exc
