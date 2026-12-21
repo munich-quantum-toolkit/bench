@@ -10,9 +10,10 @@
 
 from __future__ import annotations
 
-from qiskit.circuit import ClassicalRegister, QuantumCircuit
+from qiskit.circuit import QuantumCircuit
 from qiskit.circuit.library import MultiplierGate
 
+from ._arithmetic import measure_result
 from ._registry import register_benchmark
 
 
@@ -38,10 +39,4 @@ def create_circuit(num_qubits: int) -> QuantumCircuit:
 
     qc = QuantumCircuit(gate.num_qubits)
     qc.append(gate, qc.qubits)
-    result = ClassicalRegister(2 * num_state_qubits, "result")
-    qc.add_register(result)
-    qc.barrier()
-    qc.measure(qc.qubits[2 * num_state_qubits :], result)
-    qc.name = "multiplier"
-
-    return qc
+    return measure_result(qc, qc.qubits[2 * num_state_qubits :], "multiplier")

@@ -10,9 +10,10 @@
 
 from __future__ import annotations
 
-from qiskit.circuit import AncillaRegister, ClassicalRegister, QuantumCircuit, QuantumRegister
+from qiskit.circuit import AncillaRegister, QuantumCircuit, QuantumRegister
 from qiskit.synthesis import adder_ripple_v95
 
+from ._arithmetic import measure_result
 from ._registry import register_benchmark
 
 
@@ -53,14 +54,9 @@ def create_circuit(num_qubits: int, kind: str = "full") -> QuantumCircuit:
         raise ValueError(msg)
 
     qc = _fixed_adder(num_state_qubits) if kind == "fixed" else adder_ripple_v95(num_state_qubits, kind)
-    result = ClassicalRegister(num_state_qubits + (kind != "fixed"), "result")
-    qc.add_register(result)
     start = num_state_qubits + (kind == "full")
-    qc.barrier()
-    qc.measure(qc.qubits[start : start + len(result)], result)
-    qc.name = "vbe_ripple_carry_adder"
-
-    return qc
+    width = num_state_qubits + (kind != "fixed")
+    return measure_result(qc, qc.qubits[start : start + width], "vbe_ripple_carry_adder")
 
 
 def _fixed_adder(width: int) -> QuantumCircuit:
