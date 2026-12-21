@@ -51,7 +51,6 @@ from qiskit.circuit.library import (
 )
 from qiskit.compiler import transpile
 from qiskit.primitives import StatevectorSampler
-from qiskit.providers.basic_provider import BasicSimulator
 from qiskit.quantum_info import Operator, Statevector, process_fidelity
 from qiskit.transpiler import (
     CouplingMap,
@@ -547,8 +546,9 @@ def test_ae_wide_power(probability: float, cosine: float, sine: float) -> None:
 @pytest.mark.parametrize("exact", [True, False])
 def test_iqpe(exact: bool) -> None:
     """Iterative and ordinary QPE estimate the same phase in the same bit order."""
-    qc = create_circuit("iqpe", 4, exact=exact)
-    reference = create_circuit("qpeexact" if exact else "qpeinexact", 4)
+    # Seed 9 selects the exact phase 3/8 (binary 0.011), which activates both feedback bits.
+    qc = create_circuit("iqpe", 4, exact=exact, seed=9)
+    reference = create_circuit("qpeexact" if exact else "qpeinexact", 4, seed=9)
     reference.remove_final_measurements()
     expected = Statevector(reference).probabilities(qargs=[0, 1, 2])
     counts = np.zeros(8)
@@ -642,10 +642,10 @@ def test_teleportation_state_preparation_rejects_classical_bits() -> None:
         create_circuit("teleportation", 3, state_preparation=prep)
 
 
-def _last_register_outcomes(qc: QuantumCircuit, *, shots: int = 1) -> set[str]:
+def _last_register_outcomes(qc: QuantumCircuit) -> set[str]:
     """MQT Core puts the last classical register first in each count string."""
     width = len(qc.cregs[-1])
-    return {bits[:width] for bits in sample(qc, shots=shots, seed=10)}
+    return {bits[:width] for bits in sample(qc, shots=64, seed=10)}
 
 
 @pytest.mark.parametrize(("num_qubits", "bit"), [(3, 1), (6, 0), (6, 1), (9, 1)])
@@ -658,14 +658,12 @@ def test_teleportation_correctness(num_qubits: int, bit: int) -> None:
     qc = create_circuit("teleportation", num_qubits, state_preparation=prep)
     assert qc.num_clbits == num_qubits
     assert qc.count_ops()["if_else"] == 2 * (num_qubits // 3)
-    assert _last_register_outcomes(qc, shots=20) == {str(bit) * (num_qubits // 3)}
+    assert _last_register_outcomes(qc) == {str(bit) * (num_qubits // 3)}
 
 
 def _success_rates(qc: QuantumCircuit, shots: int = 500) -> list[float]:
-    """Run the circuit on the BasicSimulator and return, for every round k, the fraction of shots with c[k] = 1."""
-    backend = BasicSimulator()
-    unrolled = PassManager(UnrollForLoops()).run(qc)
-    counts = backend.run(transpile(unrolled, backend), shots=shots, seed_simulator=42).result().get_counts()
+    """Return the fraction of shots with c[k] = 1 for each round k."""
+    counts = sample(qc, shots=shots, seed=10)
     return [sum(c for bits, c in counts.items() if bits[-1 - k] == "1") / shots for k in range(qc.num_clbits)]
 
 
@@ -882,7 +880,7 @@ def test_teleportation_preserves_phase() -> None:
     qc.h(2)
     qc.append(final_measurement.operation, final_measurement.qubits, final_measurement.clbits)
 
-    assert _last_register_outcomes(qc, shots=20) == {"0"}
+    assert _last_register_outcomes(qc) == {"0"}
 
 
 def test_dj_constant_oracle() -> None:
@@ -960,7 +958,7 @@ def test_dynamic_ghz(num_qubits: int) -> None:
         qc.cx(0, range(1, num_qubits))
     qc.h(0)
     qc.measure_all()
-    assert _last_register_outcomes(qc, shots=16) == {"0" * num_qubits}
+    assert _last_register_outcomes(qc) == {"0" * num_qubits}
 
 
 @pytest.mark.parametrize(("num_qubits", "number"), [(1, 1), (3, 3), (4, 5)])
@@ -1494,8 +1492,8 @@ def test_clifford_t_preserves_measurements(opt_level: int, measurement_case: str
     if measurement_case == "none":
         assert Operator(compiled).equiv(Operator(qc))
     else:
-        expected_result = "10 1" if measurement_case == "repeated" else "00 1"
-        assert BasicSimulator().run(compiled, shots=16).result().get_counts() == {expected_result: 16}
+        expected_result = "101" if measurement_case == "repeated" else "001"
+        assert sample(compiled, shots=16, seed=10) == {expected_result: 16}
 
 
 @pytest.mark.parametrize(
