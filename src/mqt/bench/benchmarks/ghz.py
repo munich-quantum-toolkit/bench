@@ -31,9 +31,10 @@ def create_circuit(num_qubits: int) -> QuantumCircuit:
 
     q = QuantumRegister(num_qubits, "q")
     qc = QuantumCircuit(q, name="ghz")
-    qc.h(q[-1])
-    for i in range(1, num_qubits):
-        qc.cx(q[num_qubits - i], q[num_qubits - i - 1])
+    chain = q[::-1]
+    qc.h(chain[0])
+    if num_qubits > 1:
+        qc.cx(chain[:-1], chain[1:])
     qc.measure_all()
 
     record_reference(qc, "ghz")

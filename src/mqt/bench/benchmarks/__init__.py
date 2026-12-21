@@ -14,9 +14,9 @@ from __future__ import annotations
 
 import importlib
 import importlib.resources as ir
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from inspect import Parameter, signature
-from typing import TYPE_CHECKING, Any
+from typing import Any
 
 from qiskit.circuit import QuantumCircuit
 
@@ -28,11 +28,21 @@ from ._registry import (
     register_benchmark as _register_benchmark,
 )
 
-if TYPE_CHECKING:
-    from collections.abc import Mapping
-
-
 _BenchmarkFactory = Callable[..., QuantumCircuit]
+
+_GENERATION_FIELDS = {
+    "benchmark",
+    "circuit_size",
+    "options",
+    "random_parameters",
+    "parameter_seed",
+    "reference",
+    "level",
+    "opt_level",
+    "target",
+    "mirror",
+    "encoding",
+}
 
 _DISCOVERED_BENCHMARKS: set[str] = {
     entry.name.removesuffix(".py")
@@ -65,8 +75,8 @@ def register_benchmark(benchmark_name: str, description: str = "") -> Callable[[
 
     The description appears in the benchmark catalogue. MQT Bench copies the
     result of each custom factory call so the factory can reuse a cached circuit.
-    The copy omits any ideal reference inherited from a built-in benchmark
-    because the factory can change the measurement outcomes.
+    The copy keeps custom metadata and drops the template's MQT Bench settings,
+    export header and ideal reference.
 
     Raises:
         ValueError: If a built-in or custom factory already uses the name.
@@ -121,7 +131,9 @@ def create_circuit(benchmark_name: str, circuit_size: int, /, *args: Any, **kwar
     if benchmark_name in _DISCOVERED_BENCHMARKS:
         return circuit
     custom = circuit.copy()
+    custom.metadata.pop("mqt_bench", None)
+    custom.metadata.pop("mqt_bench_compiler", None)
     generation = custom.metadata.get("mqt_bench_generation")
-    if isinstance(generation, dict):
-        generation.pop("reference", None)
+    if isinstance(generation, Mapping):
+        custom.metadata["mqt_bench_generation"] = {k: v for k, v in generation.items() if k not in _GENERATION_FIELDS}
     return custom

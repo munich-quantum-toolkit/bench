@@ -89,7 +89,7 @@ def _get_circuit(
     previous = (qc.metadata or {}).get("mqt_bench_generation", {})
     generation = deepcopy(previous) if isinstance(previous, dict) else {}
     generation.setdefault("benchmark", benchmark if isinstance(benchmark, str) else qc.name)
-    generation.setdefault("circuit_size", circuit_size if circuit_size is not None else qc.num_qubits)
+    generation.setdefault("circuit_size", int(circuit_size) if circuit_size is not None else qc.num_qubits)
     generation.setdefault("random_parameters", random_parameters)
     options = dict(generation.get("options", {}))
     if isinstance(benchmark, str):

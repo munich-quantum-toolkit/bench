@@ -189,6 +189,8 @@ def test_cli_benchmark_options(script_runner: ScriptRunner) -> None:
         (["--benchmark-options", "{"], "--benchmark-options:"),
         (["--benchmark-options", "[]"], "must be a JSON object"),
         (["--benchmark-options", '{"for_loop": "false"}'], "for_loop must be a JSON boolean"),
+        (["--benchmark-options", '{"rotation_blocks": ["ry", 0]}'], "rotation_blocks must be a gate name"),
+        (["--benchmark-options", '{"entanglement_blocks": {}}'], "entanglement_blocks must be a gate name"),
         (["--benchmark-options", '{"state_preparation": {}}'], "state_preparation requires the Python API"),
         (["--benchmark-options", '{"coin_state_preparation": []}'], "coin_state_preparation requires the Python API"),
         (
