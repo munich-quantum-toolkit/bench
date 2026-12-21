@@ -28,6 +28,10 @@ that minor releases may include breaking changes.
 
 ### Changed
 
+- ⚡ Build GHZ circuits faster by adding the CX chain in one call ([#1237])
+  ([**@simon1hofmann**])
+- ⚡ Use `all-to-all` in export headers for fully connected coupling maps
+  ([#1237]) ([**@simon1hofmann**])
 - ♻️ Use `get_device()` in place of vendor-specific device factories. The
   offline catalog preserves existing device names ([#1228])
   ([**@simon1hofmann**])
@@ -48,6 +52,8 @@ that minor releases may include breaking changes.
 
 ### Fixed
 
+- 🐛 Export circuits when the benchmark size is a NumPy integer ([#1237])
+  ([**@simon1hofmann**])
 - 🐛 Record the custom benchmark's name and settings when its factory reuses a
   circuit from another benchmark ([#1236]) ([**@simon1hofmann**])
 - 🐛 Report invalid rotation and entanglement gate lists as CLI usage errors
@@ -364,6 +370,7 @@ _📚 Refer to the [GitHub Release Notes] for previous changelogs._
 
 <!-- PR links (sorted by PR number in descending order) -->
 
+[#1237]: https://github.com/munich-quantum-toolkit/bench/pull/1237
 [#1236]: https://github.com/munich-quantum-toolkit/bench/pull/1236
 [#1235]: https://github.com/munich-quantum-toolkit/bench/pull/1235
 [#1228]: https://github.com/munich-quantum-toolkit/bench/pull/1228
