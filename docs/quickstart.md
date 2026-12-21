@@ -173,10 +173,11 @@ both directions.
 
 Circuits returned by `get_benchmark` record the benchmark name, size, level,
 compilation settings, and explicitly supplied JSON-serializable factory options
-in `qc.metadata["mqt_bench_generation"]`. Recompilation preserves the factory
-options. If parameters were bound, the record includes `parameter_seed`. To
-recreate a benchmark that uses a custom gate or state-preparation circuit, keep
-that object separately.
+in `qc.metadata["mqt_bench_generation"]`. If parameters were bound, the record
+includes `parameter_seed`. Recompiling a circuit preserves its factory options.
+Calling a registered custom factory starts a fresh record, even when the factory
+reuses a circuit from another benchmark. To recreate a benchmark that uses a
+custom gate or state-preparation circuit, keep that object separately.
 
 With MQT Core, `qc.metadata["mqt_bench_compiler"]` also records the compiler
 version and options. Its compilation seed is independent of the benchmark seed.
@@ -222,7 +223,12 @@ print(stream.getvalue())
 
 ### QPY
 
-Use QPY to retain the Qiskit circuit and its metadata in a binary file.
+Use QPY to retain the Qiskit circuit and its metadata in a binary file. Some
+Qiskit versions can write gates with more than 31 controls but cannot read them
+back. For circuits wider than 32 qubits, MQT Bench checks that the installed
+Qiskit can load the QPY data before it writes the destination. If the check
+fails, `write_circuit` raises `MQTBenchExporterError` and leaves the destination
+unchanged.
 
 ```{code-cell} ipython3
 from pathlib import Path

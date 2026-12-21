@@ -79,21 +79,29 @@ def test_wide_grover() -> None:
 
 @pytest.mark.parametrize("record_type", [dict, UserDict])
 def test_custom_factory_reference(monkeypatch: pytest.MonkeyPatch, record_type: type[dict | UserDict]) -> None:
-    """A custom circuit can change the ideal outcome without changing the measured width."""
-    template = create_circuit("ghz", 2)
+    """Keep custom metadata when a factory changes the template's measurement outcomes."""
+    template = get_benchmark("ghz", BenchmarkLevel.INDEP, 2, compiler="mqt", seed=8)
     template.remove_final_measurements()
     template.x(0)
     template.measure_all()
+    template.metadata["mqt_bench"] = "Source circuit header"
     template.metadata["mqt_bench_generation"] = record_type(
         template.metadata["mqt_bench_generation"], variant="flipped"
     )
     monkeypatch.setattr("mqt.bench.benchmarks._registry._REGISTRY", {})
     register_benchmark("flipped_ghz")(lambda _: template)
 
-    custom = create_circuit("flipped_ghz", 2)
+    assert create_circuit("flipped_ghz", 1).metadata["mqt_bench_generation"] == {"variant": "flipped"}
+    custom = get_benchmark("flipped_ghz", BenchmarkLevel.ALG, 1)
     with pytest.raises(ValueError, match="No ideal reference"):
         get_reference_spec(custom)
-    assert custom.metadata["mqt_bench_generation"]["variant"] == "flipped"
+    generation = custom.metadata["mqt_bench_generation"]
+    assert generation["benchmark"] == "flipped_ghz"
+    assert generation["circuit_size"] == 1
+    assert generation["options"] == {}
+    assert generation["variant"] == "flipped"
+    assert "mqt_bench" not in custom.metadata
+    assert "mqt_bench_compiler" not in custom.metadata
     assert "reference" in template.metadata["mqt_bench_generation"]
 
 

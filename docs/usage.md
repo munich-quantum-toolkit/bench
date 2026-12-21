@@ -87,7 +87,9 @@ mqt-bench --list-targets
 
 Use `--seed` to reproduce random parameters and the choices of factories that
 accept a seed. Pass factory options to `--benchmark-options` as a JSON object.
-Write boolean values as `true` or `false` without quotes.
+Write boolean values as `true` or `false` without quotes. For `vqe_two_local`,
+set `rotation_blocks` and `entanglement_blocks` to a gate name or an array of
+gate names.
 
 ```shell
 mqt-bench --level alg --algorithm graphstate --num-qubits 6 --seed 42
@@ -125,8 +127,11 @@ print(result.stdout)
 ```
 
 Pass `--save` to write OpenQASM to a file. QPY and QIR bitcode always write a
-file. `--target-directory` selects the output directory. The CLI prints the
-saved path. This command maps the circuit to the IBM Heron device model:
+file. The CLI prints the saved path and replaces any file at that path. The
+filename omits the seed and factory options. OpenQASM 2 and 3 share the `.qasm`
+extension. Use separate `--target-directory` values to keep each version.
+
+The following command maps the circuit to the IBM Heron device model.
 
 ```shell
 mqt-bench --level mapped --algorithm dj --num-qubits 5 --optimization-level 3 --target ibm_heron_156 --output-format qasm3 --save

@@ -1829,7 +1829,7 @@ def test_unsupported_quake_export() -> None:
 
 def test_write_circuit_qpy(tmp_path: Path) -> None:
     """Test writing a QPY circuit with header embedded in metadata."""
-    qc = get_benchmark_indep("graphstate", 4, seed=42)
+    qc = get_benchmark_indep("graphstate", 34, seed=42)
     out = tmp_path / "test.qpy"
     write_circuit(qc, out, BenchmarkLevel.INDEP, fmt=OutputFormat.QPY)
 
@@ -1852,6 +1852,20 @@ def test_write_circuit_qpy(tmp_path: Path) -> None:
     assert generation["options"] == {"seed": 42}
     assert generation["opt_level"] == 2
     assert json.loads(header.split("// Generation options: ")[1].splitlines()[0]) == generation
+
+
+@pytest.mark.parametrize("width", [33, 34])
+def test_wide_qpy_export(width: int) -> None:
+    """Write to the stream only if Qiskit can read the circuit back."""
+    wide = get_benchmark_alg("qwalk", width, for_loop=True)
+    stream = io.BytesIO()
+    try:
+        write_circuit(wide, stream, BenchmarkLevel.ALG, OutputFormat.QPY)
+    except MQTBenchExporterError:
+        assert stream.getvalue() == b""
+    else:
+        stream.seek(0)
+        assert qpy.load(stream) == [wide]
 
 
 @pytest.mark.parametrize("fmt", [OutputFormat.QASM2, OutputFormat.QPY])
