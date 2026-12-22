@@ -1883,14 +1883,14 @@ def test_save_circuit_write_error(
     assert "boom" in captured.err
 
 
-def test_stream_mode_mismatch_raises() -> None:
+@pytest.mark.parametrize("fmt", list(OutputFormat))
+def test_stream_mode_mismatch_raises(fmt: OutputFormat) -> None:
     """Reject the wrong stream type before writing any output."""
     qc = QuantumCircuit(1)
-    for fmt in OutputFormat:
-        stream = io.StringIO() if fmt in (OutputFormat.QPY, OutputFormat.QIR_BITCODE) else io.BytesIO()
-        with pytest.raises(MQTBenchExporterError, match="requires a"):
-            write_circuit(qc, stream, BenchmarkLevel.ALG, fmt)
-        assert not stream.getvalue()
+    stream = io.StringIO() if fmt in (OutputFormat.QPY, OutputFormat.QIR_BITCODE) else io.BytesIO()
+    with pytest.raises(MQTBenchExporterError, match="requires a"):
+        write_circuit(qc, stream, BenchmarkLevel.ALG, fmt)
+    assert not stream.getvalue()
 
 
 def test_custom_target() -> None:

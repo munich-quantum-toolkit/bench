@@ -19,7 +19,7 @@ from importlib import metadata
 from io import BytesIO, TextIOBase
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from typing import TYPE_CHECKING, Literal
+from typing import TYPE_CHECKING, Literal, assert_never
 
 from qiskit.qasm2 import dump as dump2
 from qiskit.qasm3 import dump as dump3
@@ -249,7 +249,7 @@ def write_circuit(
                 header += f"// Compiler options: {json.dumps(compiler_info['options'], sort_keys=True)}\n"
             header += "\n"
 
-    if fmt in (OutputFormat.QIR, OutputFormat.QIR_BITCODE):
+    if fmt is OutputFormat.QIR or fmt is OutputFormat.QIR_BITCODE:
         try:
             _write_qir(qc, destination, header, profile=qir_profile)
         except Exception as exc:
@@ -257,29 +257,39 @@ def write_circuit(
             raise MQTBenchExporterError(msg) from exc
         return
 
-    if isinstance(destination, TextIOBase):
-        if fmt is OutputFormat.QUAKE:
-            from ._quake import circuit_to_quake  # ruff:ignore[import-outside-top-level]
-
-            try:
-                destination.write(header + circuit_to_quake(qc))
-            except Exception as exc:
-                msg = f"Failed to write Quake output. (Original error: {exc})"
-                raise MQTBenchExporterError(msg) from exc
-            return
-
-        try:
-            destination.write(header)
-            (dump2 if fmt is OutputFormat.QASM2 else dump3)(qc, destination)
-        except Exception as exc:  # pragma: no cover - unforeseen I/O
-            msg = f"Failed to write QASM stream. (Original error: {exc})"
-            raise MQTBenchExporterError(msg) from exc
-    else:
+    if fmt is OutputFormat.QPY:
+        assert not isinstance(destination, TextIOBase)
         try:
             _write_qpy(qc, destination, header)
         except Exception as exc:
             msg = f"Failed to write QPY stream. (Original error: {exc})"
             raise MQTBenchExporterError(msg) from exc
+        return
+
+    assert isinstance(destination, TextIOBase)
+    if fmt is OutputFormat.QUAKE:
+        from ._quake import circuit_to_quake  # ruff:ignore[import-outside-top-level]
+
+        try:
+            destination.write(header + circuit_to_quake(qc))
+        except Exception as exc:
+            msg = f"Failed to write Quake output. (Original error: {exc})"
+            raise MQTBenchExporterError(msg) from exc
+        return
+
+    if fmt is OutputFormat.QASM2:
+        dump = dump2
+    elif fmt is OutputFormat.QASM3:
+        dump = dump3
+    else:
+        assert_never(fmt)  # pragma: no cover - all OutputFormat members are handled above
+
+    try:
+        destination.write(header)
+        dump(qc, destination)
+    except Exception as exc:
+        msg = f"Failed to write QASM stream. (Original error: {exc})"
+        raise MQTBenchExporterError(msg) from exc
 
 
 def save_circuit(
