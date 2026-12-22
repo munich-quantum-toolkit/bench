@@ -1387,6 +1387,13 @@ def test_get_benchmark_faulty_parameters(kwargs: dict[str, Any], message: str) -
         get_benchmark(**kwargs)
 
 
+def test_get_benchmark_rejects_string_level() -> None:
+    """A CLI level name must not silently select a compilation level in the Python API."""
+    target = get_target_for_gateset("ibm_heron", 3)
+    with pytest.raises(AssertionError):
+        get_benchmark("ghz", cast("BenchmarkLevel", "mapped"), 3, target)
+
+
 @pytest.mark.parametrize("level", list(BenchmarkLevel))
 def test_invalid_circuit_size_combinations(level: BenchmarkLevel) -> None:
     """Every level rejects a size with a circuit and requires a positive size with a name."""
@@ -2171,8 +2178,9 @@ def test_dynamic_benchmark_registration() -> None:
             circuit.rx(Parameter("angle"), 0)
             return circuit
 
-        assert "dummy_benchmark" in get_available_benchmark_names()
-        assert get_benchmark_catalog() == {**builtins, "dummy_benchmark": "Dummy benchmark"}
+        catalog = get_benchmark_catalog()
+        assert catalog == {**builtins, "dummy_benchmark": "Dummy benchmark"}
+        assert list(catalog) == get_available_benchmark_names()
         assert get_benchmark_description("dummy_benchmark") == "Dummy benchmark"
 
         for width in (2, 3):

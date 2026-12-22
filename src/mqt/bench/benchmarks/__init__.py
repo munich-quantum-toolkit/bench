@@ -59,7 +59,7 @@ __all__ = [
 ]
 
 
-def _get_benchmark_info(benchmark_name: str) -> BenchmarkInfo:
+def _load_benchmark_and_get_info(benchmark_name: str) -> BenchmarkInfo:
     """Load a built-in factory on first use and return its registration."""
     registered = registered_benchmarks()
     if benchmark_name not in registered:
@@ -82,7 +82,7 @@ def register_benchmark(benchmark_name: str, description: str = "") -> Callable[[
         ValueError: If a built-in or custom factory already uses the name.
     """
     if benchmark_name in _DISCOVERED_BENCHMARKS:
-        _get_benchmark_info(benchmark_name)
+        _load_benchmark_and_get_info(benchmark_name)
     return _register_benchmark(benchmark_name, description)
 
 
@@ -93,7 +93,7 @@ def get_available_benchmark_names() -> list[str]:
 
 def get_benchmark_description(benchmark_name: str) -> str:
     """Return the benchmark description given a benchmark name."""
-    return _get_benchmark_info(benchmark_name).description
+    return _load_benchmark_and_get_info(benchmark_name).description
 
 
 def get_benchmark_catalog() -> Mapping[str, str]:
@@ -121,7 +121,7 @@ def create_circuit(benchmark_name: str, circuit_size: int, /, *args: Any, **kwar
         msg = "`circuit_size` must be a positive integer when `benchmark` is a str."
         raise ValueError(msg)
 
-    factory = _get_benchmark_info(benchmark_name).factory
+    factory = _load_benchmark_and_get_info(benchmark_name).factory
     if "seed" in kwargs:
         parameters = signature(factory).parameters
         if "seed" not in parameters and not any(p.kind == Parameter.VAR_KEYWORD for p in parameters.values()):

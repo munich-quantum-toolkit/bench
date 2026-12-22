@@ -11,6 +11,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from types import MappingProxyType
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
@@ -55,5 +56,5 @@ def register_benchmark(benchmark_name: str, description: str = "") -> Callable[[
 
 
 def registered_benchmarks() -> Mapping[str, BenchmarkInfo]:
-    """Return a live view of registered factories and their descriptions."""
-    return _REGISTRY
+    """Return a read-only live view of registered factories and their descriptions."""
+    return MappingProxyType(_REGISTRY)
