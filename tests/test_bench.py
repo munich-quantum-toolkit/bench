@@ -2119,9 +2119,9 @@ def test_dynamic_benchmark_registration() -> None:
 
         @register_benchmark("dummy_benchmark", description="Dummy benchmark")
         @cache
-        def _dummy_factory(num_qubits: int) -> QuantumCircuit:
+        def _dummy_factory(num_qubits: int, *, mirror: bool = False) -> QuantumCircuit:
             circuit = QuantumCircuit(num_qubits, name="dummy_benchmark")
-            circuit.rx(Parameter("angle"), 0)
+            circuit.rx(Parameter("angle"), num_qubits - 1 if mirror else 0)
             return circuit
 
         catalog = get_benchmark_catalog()
@@ -2142,6 +2142,12 @@ def test_dynamic_benchmark_registration() -> None:
         assert first.metadata["mqt_bench_generation"]["options"] == {"seed": 1}
         assert second.metadata["mqt_bench_generation"]["parameter_seed"] == 2
         assert not Operator(first).equiv(Operator(second))
+
+        options: dict[str, Any] = {"mirror": True}
+        for level in (BenchmarkLevel.ALG, BenchmarkLevel.INDEP):
+            circuit = get_benchmark("dummy_benchmark", level, 2, **options)
+            assert circuit.data[0].qubits == (circuit.qubits[1],)
+            assert circuit.metadata["mqt_bench_generation"]["options"] == options
 
         with pytest.raises(
             ValueError,

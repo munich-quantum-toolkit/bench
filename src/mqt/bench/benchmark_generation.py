@@ -65,7 +65,7 @@ def _get_circuit(
     circuit_size: int | None,
     random_parameters: bool = True,
     *,
-    mirror: bool = False,
+    generate_mirror_circuit: bool = False,
     **kwargs: Unpack[ConfigurationOptions],
 ) -> tuple[QuantumCircuit, dict]:
     """Create a raw circuit and collect its generation settings.
@@ -74,7 +74,7 @@ def _get_circuit(
         benchmark: Name of the benchmark for which the circuit is to be created.
         circuit_size: Size of the circuit to be created, required when the benchmark is a name.
         random_parameters: Bind free parameters to sampled angles when True.
-        mirror: Preserve phases before readout when compiling a mirror.
+        generate_mirror_circuit: Preserve phases before readout when compiling a mirror.
         kwargs: Additional keyword arguments passed to the circuit creation.
 
     Returns:
@@ -106,7 +106,7 @@ def _get_circuit(
                 continue
     generation["options"] = options
 
-    if mirror and qc.num_clbits:
+    if generate_mirror_circuit and qc.num_clbits:
         # Protect phases needed by the inverse while keeping readout visible to layout selection.
         qc = BarrierBeforeFinalMeasurements()(qc)
     if random_parameters and qc.num_parameters:
@@ -394,7 +394,7 @@ def get_benchmark_indep(
     _validate_compiler(compiler, opt_level, compiler_options)
 
     circuit, generation = _get_circuit(
-        benchmark, circuit_size, random_parameters, mirror=generate_mirror_circuit, **kwargs
+        benchmark, circuit_size, random_parameters, generate_mirror_circuit=generate_mirror_circuit, **kwargs
     )
     if compiler == "mqt":
         return _get_mqt_benchmark(
@@ -445,7 +445,7 @@ def get_benchmark_native_gates(
     _validate_compiler(compiler, opt_level, compiler_options)
 
     circuit, generation = _get_circuit(
-        benchmark, circuit_size, random_parameters, mirror=generate_mirror_circuit, **kwargs
+        benchmark, circuit_size, random_parameters, generate_mirror_circuit=generate_mirror_circuit, **kwargs
     )
     target = _as_qiskit_target(target)
     if generate_mirror_circuit and "measure" not in target.operation_names:
@@ -548,7 +548,7 @@ def get_benchmark_mapped(
     _validate_compiler(compiler, opt_level, compiler_options)
 
     circuit, generation = _get_circuit(
-        benchmark, circuit_size, random_parameters, mirror=generate_mirror_circuit, **kwargs
+        benchmark, circuit_size, random_parameters, generate_mirror_circuit=generate_mirror_circuit, **kwargs
     )
     target = _as_qiskit_target(target)
     if compiler == "mqt":

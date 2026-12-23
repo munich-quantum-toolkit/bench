@@ -37,8 +37,10 @@ from qiskit.circuit import (
 from qiskit.circuit.classical import expr
 from qiskit.circuit.library import (
     CXGate,
+    CZGate,
     GlobalPhaseGate,
     HGate,
+    RXGate,
     RZGate,
     RZZGate,
     SXGate,
@@ -281,17 +283,27 @@ def test_mirror_without_qiskit_transpilation(level: BenchmarkLevel, monkeypatch:
     assert _measurement_probabilities(result) == pytest.approx({"0" * result.num_clbits: 1.0})
 
 
+@pytest.mark.parametrize("compiler", ["qiskit", "mqt"])
 @pytest.mark.parametrize("level", [BenchmarkLevel.NATIVEGATES, BenchmarkLevel.MAPPED])
-def test_mirror_keeps_phase_before_readout(level: BenchmarkLevel) -> None:
-    """A terminal CZ must survive compilation so the mirror exercises both active wires."""
+def test_mirror_keeps_phase_before_readout(compiler: Literal["qiskit", "mqt"], level: BenchmarkLevel) -> None:
+    """Keep the terminal CZ in both halves and measure only the two active wires."""
+    target = Target(num_qubits=3)
+    target.add_instruction(RXGate(np.pi / 2))
+    target.add_instruction(RZGate(Parameter("theta")))
+    target.add_instruction(CZGate())
+    if level is BenchmarkLevel.MAPPED:
+        target.add_instruction(Measure())
+
     circuit = QuantumCircuit(3, 2)
     circuit.cz(0, 1)
     circuit.measure([0, 1], [0, 1])
-    result = get_benchmark(
-        circuit, level, target=get_device("iqm_crystal_5"), compiler="mqt", generate_mirror_circuit=True
-    )
-    assert result.count_ops()["cz"] == 2
+    original = circuit.copy()
+    result = get_benchmark(circuit, level, target=target, compiler=compiler, generate_mirror_circuit=True)
+    counts = result.count_ops()
+    assert counts["cz"] == counts["measure"] == 2
     assert result.num_clbits == 2
+    assert circuit == original
+    assert ("measure" in target.operation_names) == (level is BenchmarkLevel.MAPPED)
 
 
 def test_zero_depth_walk_mirror() -> None:
