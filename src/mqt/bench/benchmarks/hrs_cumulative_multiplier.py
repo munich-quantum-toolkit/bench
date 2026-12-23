@@ -24,9 +24,10 @@
 
 from __future__ import annotations
 
-from qiskit.circuit import AncillaRegister, ClassicalRegister, QuantumCircuit, QuantumRegister
+from qiskit.circuit import AncillaRegister, QuantumCircuit, QuantumRegister
 from qiskit.synthesis import adder_ripple_c04
 
+from ._arithmetic import measure_result
 from ._registry import register_benchmark
 
 
@@ -76,10 +77,4 @@ def create_circuit(num_qubits: int) -> QuantumCircuit:
             qr_list.extend(qr_helper[:])
         qc.append(controlled_adder, qr_list)
 
-    result = ClassicalRegister(num_result_qubits, "result")
-    qc.add_register(result)
-    qc.barrier()
-    qc.measure(qr_out, result)
-    qc.name = "hrs_cumulative_multiplier"
-
-    return qc
+    return measure_result(qc, qr_out, "hrs_cumulative_multiplier")

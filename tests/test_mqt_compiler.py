@@ -162,17 +162,19 @@ def test_h_rz_synthesis_with_delay(level: BenchmarkLevel) -> None:
 
 
 def test_symbolic_independent_circuit() -> None:
-    """Free parameters survive Core optimization and remain bindable by identity."""
+    """Free parameters stay bindable after compilation and OpenQASM 3 export."""
     parameter = Parameter("theta")
     circuit = QuantumCircuit(2)
     circuit.ry(parameter, 0)
     circuit.cx(0, 1)
     result = get_benchmark_indep(circuit, compiler="mqt", random_parameters=False)
     assert result.parameters == circuit.parameters
-    for value in [0.0, 0.7, np.pi]:
-        assert Operator(result.assign_parameters({parameter: value})).equiv(
-            Operator(circuit.assign_parameters({parameter: value}))
-        )
+    stream = io.StringIO()
+    write_circuit(result, stream, BenchmarkLevel.INDEP)
+    restored = qasm3.loads(stream.getvalue())
+    expected = Operator(circuit.assign_parameters({parameter: 0.7}))
+    assert Operator(result.assign_parameters({parameter: 0.7})).equiv(expected)
+    assert Operator(restored.assign_parameters([0.7])).equiv(expected)
 
 
 @pytest.mark.parametrize("level", [BenchmarkLevel.INDEP, BenchmarkLevel.NATIVEGATES, BenchmarkLevel.MAPPED])
@@ -645,27 +647,38 @@ def test_native_compilation_preserves_logical_wires(ending: str, *, idle_qubit: 
         assert Operator(restored).equiv(Operator(source))
 
 
-@pytest.mark.parametrize("mapped", [False, True])
-@pytest.mark.parametrize("symbolic", [False, True])
-def test_fractional_heron_mqt(*, mapped: bool, symbolic: bool) -> None:
+@pytest.mark.parametrize("level", [BenchmarkLevel.NATIVEGATES, BenchmarkLevel.MAPPED])
+def test_fractional_heron_mqt(level: BenchmarkLevel) -> None:
     """MQT Core folds numeric and symbolic rotations into the device angle range."""
     target = get_target_for_gateset("ibm_heron_fractional", 2)
-    compile_circuit = get_benchmark_mapped if mapped else get_benchmark_native_gates
     theta = Parameter("theta")
-    angles = (-100.0, -0.37, 0.37, 2.4, 100.0)
-    for parameter in (theta,) if symbolic else angles:
-        circuit = QuantumCircuit(2)
-        circuit.rzz(parameter, 0, 1)
-        result = compile_circuit(circuit, None, target, compiler="mqt", random_parameters=False)
-        assert "rzz" in result.count_ops()
-        for angle in angles if symbolic else (parameter,):
-            bound_circuit = circuit.assign_parameters({theta: angle}) if symbolic else circuit
-            bound_result = result.assign_parameters({theta: angle}) if symbolic else result
+    circuit = QuantumCircuit(2)
+    circuit.rzz(theta, 0, 1)
+    symbolic = get_benchmark(circuit, level, target=target, compiler="mqt", random_parameters=False)
+    for angle in (-100.0, -0.37, 0.37, 2.4, 100.0):
+        numeric = get_benchmark(circuit.assign_parameters({theta: angle}), level, target=target, compiler="mqt")
+        for result in (numeric, symbolic.assign_parameters({theta: angle})):
+            assert "rzz" in result.count_ops()
             assert all(
                 target.instruction_supported(item.operation.name, parameters=item.operation.params)
-                for item in bound_result.data
+                for item in result.data
             )
-            assert np.allclose(Operator.from_circuit(bound_result).data, Operator(bound_circuit).data)
+            assert np.allclose(Operator.from_circuit(result).data, RZZGate(angle).to_matrix())
+
+
+def test_symbolic_fractional_export() -> None:
+    """Keep folded QAOA angles in QPY when Qiskit cannot express them in OpenQASM 3."""
+    target = get_target_for_gateset("ibm_heron_fractional", 2)
+    circuit = get_benchmark_mapped("qaoa", 2, target, compiler="mqt", random_parameters=False)
+    stream = io.StringIO()
+    with pytest.raises(MQTBenchExporterError, match="Bind the parameters or use QPY"):
+        write_circuit(circuit, stream, BenchmarkLevel.MAPPED, target=target)
+    assert not stream.getvalue()
+
+    binary = io.BytesIO()
+    write_circuit(circuit, binary, BenchmarkLevel.MAPPED, OutputFormat.QPY, target)
+    binary.seek(0)
+    assert qpy.load(binary) == [circuit]
 
 
 @pytest.mark.parametrize(

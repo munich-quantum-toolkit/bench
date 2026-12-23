@@ -25,9 +25,10 @@
 from __future__ import annotations
 
 import numpy as np
-from qiskit.circuit import ClassicalRegister, QuantumCircuit, QuantumRegister
+from qiskit.circuit import QuantumCircuit, QuantumRegister
 from qiskit.synthesis import synth_qft_full
 
+from ._arithmetic import measure_result
 from ._registry import register_benchmark
 
 
@@ -92,10 +93,4 @@ def create_circuit(num_qubits: int, kind: str = "fixed") -> QuantumCircuit:
 
     qc.append(inv_qft_gate, qr_sum)
 
-    result = ClassicalRegister(len(qr_sum), "result")
-    qc.add_register(result)
-    qc.barrier()
-    qc.measure(qr_sum, result)
-    qc.name = "draper_qft_adder"
-
-    return qc
+    return measure_result(qc, qr_sum, "draper_qft_adder")

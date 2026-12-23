@@ -11,6 +11,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from types import MappingProxyType
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
@@ -54,38 +55,6 @@ def register_benchmark(benchmark_name: str, description: str = "") -> Callable[[
     return _decorator
 
 
-def get_benchmark_by_name(benchmark_name: str) -> _BenchmarkFactory:
-    """Return the create_circuit function for a `benchmark_name`.
-
-    Arguments:
-        benchmark_name: identifier used during registration.
-
-    Returns:
-        create_circuit() function for the benchmark.
-
-    Raises:
-        KeyError: if the benchmark name is unknown.
-    """
-    return _REGISTRY[benchmark_name].factory
-
-
-def benchmark_description(benchmark_name: str) -> str:
-    """Return the description for a benchmark.
-
-    Arguments:
-        benchmark_name: identifier used during registration.
-
-    Returns:
-        the benchmark description.
-    """
-    return _REGISTRY[benchmark_name].description
-
-
-def benchmark_names() -> list[str]:
-    """Return all registered benchmark names."""
-    return list(_REGISTRY)
-
-
-def benchmark_catalog() -> Mapping[str, str]:
-    """Mapping *name → description* to feed into a CLI help table, GUI, etc."""
-    return {name: info.description for name, info in _REGISTRY.items()}
+def registered_benchmarks() -> Mapping[str, BenchmarkInfo]:
+    """Return a read-only live view of registered factories and their descriptions."""
+    return MappingProxyType(_REGISTRY)

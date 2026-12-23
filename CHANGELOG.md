@@ -57,6 +57,8 @@ that minor releases may include breaking changes.
 
 ### Fixed
 
+- 🐛 Reject unsupported symbolic functions in OpenQASM 3 exports before writing
+  the circuit ([#1243]) ([**@simon1hofmann**])
 - 🐛 Export circuits when the benchmark size is a NumPy integer ([#1237])
   ([**@simon1hofmann**])
 - 🐛 Record the custom benchmark's name and settings when its factory reuses a
