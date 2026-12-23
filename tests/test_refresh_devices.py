@@ -141,7 +141,7 @@ def test_iqm_refresh(capture: _Capture) -> None:
     assert not {"cc_prx", "measure_ff"} & data["operations"].keys()
     assert data["operations"]["cz"]["placements"][0]["duration"] is None
     target = get_device(_GARNET)
-    assert "if_else" in target.operation_names
+    assert {"if_else", "store"} <= set(target.operation_names)
     assert target["cz"][0, 1].duration == baseline["cz"][0, 1].duration
     assert target["cz"][0, 1].error == pytest.approx(0.01)
     circuit, layout = generate_routing_benchmark(baseline, 10, seed=42)

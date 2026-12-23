@@ -30,6 +30,13 @@ that minor releases may include breaking changes.
 
 ### Changed
 
+- ⬆️ Require MQT Core 4.3 or newer. Record verification and phase preservation
+  settings in compiler metadata and keep terminal phase gates in MQT Core
+  mirrors ([#1243]) ([**@simon1hofmann**])
+- ⚡ Build GHZ circuits faster by adding the CX chain in one call ([#1237])
+  ([**@simon1hofmann**])
+- ⚡ Use `all-to-all` in export headers for fully connected coupling maps
+  ([#1237]) ([**@simon1hofmann**])
 - ♻️ Use `get_device()` in place of vendor-specific device factories. The
   offline catalog preserves existing device names ([#1228])
   ([**@simon1hofmann**])
@@ -50,8 +57,16 @@ that minor releases may include breaking changes.
 
 ### Fixed
 
-- 🐛 Keep phase gates before final measurements when compiling mirror circuits
-  ([#1216]) ([**@simon1hofmann**])
+- 🐛 Export circuits when the benchmark size is a NumPy integer ([#1237])
+  ([**@simon1hofmann**])
+- 🐛 Record the custom benchmark's name and settings when its factory reuses a
+  circuit from another benchmark ([#1236]) ([**@simon1hofmann**])
+- 🐛 Report invalid rotation and entanglement gate lists as CLI usage errors
+  ([#1236]) ([**@simon1hofmann**])
+- 🐛 Check that Qiskit can read wide QPY exports before writing to a stream or
+  replacing an existing file ([#1235]) ([**@simon1hofmann**])
+- 🐛 Keep phase gates before readout in Qiskit mirror circuits ([#1216])
+  ([**@simon1hofmann**])
 - 🐛 Respect fixed gate angles in native and mapped Qiskit circuits. Check gate
   and readout restrictions on each physical qubit when mapping benchmarks,
   including mirror circuits ([#1216]) ([**@simon1hofmann**])
@@ -367,6 +382,10 @@ _📚 Refer to the [GitHub Release Notes] for previous changelogs._
 
 <!-- PR links (sorted by PR number in descending order) -->
 
+[#1243]: https://github.com/munich-quantum-toolkit/bench/pull/1243
+[#1237]: https://github.com/munich-quantum-toolkit/bench/pull/1237
+[#1236]: https://github.com/munich-quantum-toolkit/bench/pull/1236
+[#1235]: https://github.com/munich-quantum-toolkit/bench/pull/1235
 [#1228]: https://github.com/munich-quantum-toolkit/bench/pull/1228
 [#1227]: https://github.com/munich-quantum-toolkit/bench/pull/1227
 [#1220]: https://github.com/munich-quantum-toolkit/bench/pull/1220

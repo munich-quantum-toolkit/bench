@@ -14,7 +14,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 
-from qiskit.circuit import BreakLoopOp, ContinueLoopOp, Parameter, get_control_flow_name_mapping
+from qiskit.circuit import BreakLoopOp, ContinueLoopOp, Parameter, Store, get_control_flow_name_mapping
 from qiskit.transpiler import Target
 
 from ._compilation import add_fractional_gates, configure_fractional_angles
@@ -118,5 +118,6 @@ def get_target_for_gateset(name: str, num_qubits: int) -> Target:
         target.add_instruction(instruction_class, name=name)
     target.add_instruction(BreakLoopOp, name="break_loop")
     target.add_instruction(ContinueLoopOp, name="continue_loop")
+    target.add_instruction(Store, name="store")
 
     return target

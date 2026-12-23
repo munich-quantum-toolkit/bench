@@ -15,8 +15,9 @@ from typing import Literal, cast
 from unittest.mock import Mock
 
 import pytest
+from mqt.core import ddsim
 from mqt.core.mlir import CompilerTarget, PayloadSpecification, TargetEnvironment, serialize_program
-from mqt.core.qdmi import Device, ProgramFormat, open_ddsim_device
+from mqt.core.qdmi import Device, ProgramFormat
 from mqt.core.qdmi.builtin_driver import open_device
 from qiskit import QuantumCircuit
 from qiskit.circuit import IfElseOp
@@ -58,7 +59,7 @@ def test_open_device_as_target(level: BenchmarkLevel) -> None:
 
 def test_ddsim_target() -> None:
     """Keep variable-width instructions alongside native gate aliases."""
-    target = get_target_for_qdmi(open_ddsim_device(3))
+    target = get_target_for_qdmi(ddsim.open_device(num_qubits=3))
     assert {"mcx", "mcphase"} <= target.operation_names
     circuit = get_benchmark("ghz", BenchmarkLevel.MAPPED, 3, target=target)
     assert circuit.count_ops()["measure"] == 3

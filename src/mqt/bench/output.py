@@ -16,14 +16,15 @@ import re
 import sys
 from enum import StrEnum
 from importlib import metadata
-from io import TextIOBase
+from io import BytesIO, TextIOBase
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from typing import TYPE_CHECKING, Literal
+from typing import TYPE_CHECKING, Literal, assert_never
 
 from qiskit.qasm2 import dump as dump2
 from qiskit.qasm3 import dump as dump3
 from qiskit.qpy import dump as dump_qpy
+from qiskit.qpy import load as load_qpy
 from qiskit.version import __version__ as __qiskit_version__
 
 from .benchmark_generation import BenchmarkLevel
@@ -45,6 +46,11 @@ class OutputFormat(StrEnum):
     QIR_BITCODE = "qir-bitcode"
     QUAKE = "quake"
 
+    @property
+    def is_binary(self) -> bool:
+        """Whether this format requires a binary stream."""
+        return self in (OutputFormat.QPY, OutputFormat.QIR_BITCODE)
+
     def extension(self) -> str:
         """Return the canonical filename extension for this format."""
         if self in (OutputFormat.QASM2, OutputFormat.QASM3):
@@ -60,11 +66,21 @@ class MQTBenchExporterError(Exception):
     """Custom exception for errors arising during MQT Bench exporting operations."""
 
 
-def _attach_metadata(qc: QuantumCircuit, header: str) -> QuantumCircuit:
-    """Copy the circuit and add the MQT Bench header to its metadata."""
+def _write_qpy(qc: QuantumCircuit, destination: BinaryIO, header: str) -> None:
+    """Include the MQT Bench header and verify wide circuits before writing."""
     clone = qc.copy()
     clone.metadata = (clone.metadata or {}) | {"mqt_bench": header}
-    return clone
+    if qc.num_qubits <= 32:
+        dump_qpy(clone, destination)
+        return
+
+    # Qiskit can write gates with more than 31 controls that its reader rejects.
+    # Checking the payload also covers gates nested in definitions and loop bodies.
+    with BytesIO() as data:
+        dump_qpy(clone, data)
+        data.seek(0)
+        load_qpy(data)
+        destination.write(data.getvalue())
 
 
 def _write_qir(
@@ -86,6 +102,18 @@ def _write_qir(
         )
     else:
         destination.write(program.to_bitcode())
+
+
+def _format_coupling_map(target: Target) -> str:
+    """Keep the original order of directed links unless every pair is connected."""
+    coupling = target.build_coupling_map()
+    if coupling is None:
+        return "all-to-all"
+    graph = coupling.graph
+    width = coupling.size()
+    if graph.num_edges() == width * (width - 1) and not any(graph.has_edge(q, q) for q in range(width)):
+        return "all-to-all"
+    return str([list(edge) for edge in coupling.get_edges()])
 
 
 def generate_header(
@@ -136,9 +164,7 @@ def generate_header(
         lines.extend(f"// {line}" for line in f"Target: {target.description}".splitlines())
         lines.append(f"// Used gateset: {list(target.operation_names)}")
         if level == BenchmarkLevel.MAPPED:
-            c_map = target.build_coupling_map()
-            edges = [list(edge) for edge in c_map.get_edges()] if c_map else "all-to-all"
-            lines.append(f"// Coupling map: {edges}")
+            lines.append(f"// Coupling map: {_format_coupling_map(target)}")
 
     return "\n".join(lines) + "\n\n"
 
@@ -154,8 +180,7 @@ def _write_file_atomically(
     """Serialize beside the destination, then replace it after a successful write."""
     with TemporaryDirectory(dir=destination.parent) as directory:
         temporary = Path(directory) / destination.name
-        binary = fmt in (OutputFormat.QPY, OutputFormat.QIR_BITCODE)
-        with temporary.open("wb") if binary else temporary.open("w", encoding="utf-8") as stream:
+        with temporary.open("wb") if fmt.is_binary else temporary.open("w", encoding="utf-8") as stream:
             write_circuit(qc, stream, level, fmt, target, qir_profile=qir_profile)
         if destination.exists():
             temporary.chmod(destination.stat().st_mode)
@@ -188,6 +213,10 @@ def write_circuit(
     Raises:
         MQTBenchExporterError: On unsupported export or I/O errors.
     """
+    if not isinstance(fmt, OutputFormat):
+        msg = f"Unsupported output format {fmt}. Supported formats are {[m.value for m in OutputFormat]}."
+        raise MQTBenchExporterError(msg)
+
     if isinstance(destination, Path):
         try:
             _write_file_atomically(qc, destination, level, fmt, target, qir_profile)
@@ -195,6 +224,11 @@ def write_circuit(
             msg = f"Failed to write {fmt.value.upper()} file to {destination}. (Original error: {exc})"
             raise MQTBenchExporterError(msg) from exc
         return
+
+    if isinstance(destination, TextIOBase) == fmt.is_binary:
+        mode = "binary" if fmt.is_binary else "text"
+        msg = f"{fmt.value.upper()} output requires a *{mode}* stream."
+        raise MQTBenchExporterError(msg)
 
     if fmt is OutputFormat.QIR_BITCODE:
         assert target is not None or level not in {BenchmarkLevel.NATIVEGATES, BenchmarkLevel.MAPPED}, (
@@ -215,24 +249,7 @@ def write_circuit(
                 header += f"// Compiler options: {json.dumps(compiler_info['options'], sort_keys=True)}\n"
             header += "\n"
 
-    if fmt is OutputFormat.QUAKE:
-        from ._quake import circuit_to_quake  # ruff:ignore[import-outside-top-level]
-
-        if not isinstance(destination, TextIOBase):
-            msg = "Quake output requires a *text* stream."
-            raise MQTBenchExporterError(msg)
-        try:
-            destination.write(header + circuit_to_quake(qc))
-        except Exception as exc:
-            msg = f"Failed to write Quake output. (Original error: {exc})"
-            raise MQTBenchExporterError(msg) from exc
-        return
-
-    if fmt in (OutputFormat.QIR, OutputFormat.QIR_BITCODE):
-        binary = fmt is OutputFormat.QIR_BITCODE
-        if isinstance(destination, TextIOBase) == binary:
-            msg = f"{fmt.value.upper()} output requires a *{'binary' if binary else 'text'}* stream."
-            raise MQTBenchExporterError(msg)
+    if fmt is OutputFormat.QIR or fmt is OutputFormat.QIR_BITCODE:
         try:
             _write_qir(qc, destination, header, profile=qir_profile)
         except Exception as exc:
@@ -240,31 +257,39 @@ def write_circuit(
             raise MQTBenchExporterError(msg) from exc
         return
 
-    if fmt in (OutputFormat.QASM2, OutputFormat.QASM3):
-        if not isinstance(destination, TextIOBase):
-            msg = "QASM output requires a *text* stream."
-            raise MQTBenchExporterError(msg)
-        try:
-            destination.write(header)
-            (dump2 if fmt is OutputFormat.QASM2 else dump3)(qc, destination)
-        except Exception as exc:  # pragma: no cover - unforeseen I/O
-            msg = f"Failed to write QASM stream. (Original error: {exc})"
-            raise MQTBenchExporterError(msg) from exc
-        return
-
     if fmt is OutputFormat.QPY:
-        if isinstance(destination, TextIOBase):
-            msg = "QPY output requires a *binary* stream."
-            raise MQTBenchExporterError(msg)
+        assert not isinstance(destination, TextIOBase)
         try:
-            dump_qpy(_attach_metadata(qc, header), destination)
+            _write_qpy(qc, destination, header)
         except Exception as exc:
             msg = f"Failed to write QPY stream. (Original error: {exc})"
             raise MQTBenchExporterError(msg) from exc
         return
 
-    msg = f"Unsupported output format {fmt}. Supported formats are {[m.value for m in OutputFormat]}."
-    raise MQTBenchExporterError(msg)
+    assert isinstance(destination, TextIOBase)
+    if fmt is OutputFormat.QUAKE:
+        from ._quake import circuit_to_quake  # ruff:ignore[import-outside-top-level]
+
+        try:
+            destination.write(header + circuit_to_quake(qc))
+        except Exception as exc:
+            msg = f"Failed to write Quake output. (Original error: {exc})"
+            raise MQTBenchExporterError(msg) from exc
+        return
+
+    if fmt is OutputFormat.QASM2:
+        dump = dump2
+    elif fmt is OutputFormat.QASM3:
+        dump = dump3
+    else:
+        assert_never(fmt)  # pragma: no cover - all OutputFormat members are handled above
+
+    try:
+        destination.write(header)
+        dump(qc, destination)
+    except Exception as exc:
+        msg = f"Failed to write QASM stream. (Original error: {exc})"
+        raise MQTBenchExporterError(msg) from exc
 
 
 def save_circuit(

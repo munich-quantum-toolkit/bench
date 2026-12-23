@@ -18,7 +18,7 @@ from itertools import permutations
 from math import isfinite
 from typing import TYPE_CHECKING, Literal, NotRequired, TypedDict, cast
 
-from qiskit.circuit import Barrier, BreakLoopOp, ContinueLoopOp, IfElseOp, Parameter
+from qiskit.circuit import Barrier, BreakLoopOp, ContinueLoopOp, IfElseOp, Parameter, Store
 from qiskit.transpiler import CouplingMap, InstructionProperties, QubitProperties, Target
 
 from ..gatesets import add_fractional_gates, get_gateset
@@ -234,6 +234,8 @@ def target_from_snapshot(data: Snapshot, *, model: Snapshot | None = None) -> Ta
         target.add_instruction(instruction, properties, name=name, angle_bounds=op.get("angle_bounds"))
     if data.get("if_else") or (model is not None and model.get("if_else")):
         target.add_instruction(IfElseOp, name="if_else")
+        # MQT Core stores earlier measurement results for use in later conditions.
+        target.add_instruction(Store, name="store")
     if data.get("barrier"):
         target.add_instruction(Barrier, name="barrier")
     return target
@@ -272,7 +274,7 @@ def _generic_target(model: dict) -> Target:
         control_flow=True,
     ).target
     # GenericBackendV2 can register loop jumps as 'break' and 'continue'.
-    for name, operation in (("break_loop", BreakLoopOp), ("continue_loop", ContinueLoopOp)):
+    for name, operation in (("break_loop", BreakLoopOp), ("continue_loop", ContinueLoopOp), ("store", Store)):
         if name not in target.operation_names:
             target.add_instruction(operation, name=name)
     return target
