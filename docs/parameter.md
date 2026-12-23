@@ -47,9 +47,11 @@ your own Qiskit circuit.
 
 ## MQT Core compiler
 
-MQT Bench installs MQT Core 4.3 or newer from PyPI. To check that compilation
-preserves the output of a measured circuit, pass `verify=True`. MQT Core raises
-an error if it cannot establish equivalence.
+MQT Bench installs MQT Core 4.3 or newer from PyPI. For circuits with only final
+measurements, pass `verify=True` to check that compilation preserves the joint
+outcome probabilities. Verification does not support resets or
+measurement-dependent control flow. MQT Core raises an error if it cannot
+establish equivalence.
 
 ```{code-cell} ipython3
 from mqt.bench import BenchmarkLevel, get_benchmark
@@ -87,16 +89,18 @@ mqt-bench --compiler mqt --algorithm ghz --num-qubits 3 \
   --level mapped --target iqm_crystal_5 --compiler-seed 17 --mapping-trials 8 --save
 ```
 
-For `compiler="mqt"`, use a continuous synthesis basis such as
-`clifford+t+rotations` or Hadamard and unrestricted RZ rotations. Pure
-`clifford+t` requires `compiler="qiskit"`. Targets can also support delays. For
-circuits with measurement feedback, MQT Core may need to store an earlier
-result. On a custom target that supports classical assignments, register
-`qiskit.circuit.Store` with `target.add_instruction(Store, name="store")`. See
-the [target compilation guide] for supported bases and control flow.
+Use a continuous synthesis basis such as `clifford+t+rotations` or Hadamard and
+unrestricted RZ rotations. Pure `clifford+t` requires `compiler="qiskit"`. To
+preserve delays, include `delay` in the target.
+
+For measurement feedback, MQT Core may need to store an earlier result. If your
+custom target supports classical assignments, import `Store` from
+`qiskit.circuit` and call `target.add_instruction(Store, name="store")`. See the
+[target compilation guide] for supported bases and control flow.
 
 MQT Core output filenames contain `_mqt_`. Circuit metadata and QASM/QPY exports
-record the compiler version and requested options.
+record the compiler version and options, including the verification settings.
+They omit local trace file paths.
 
 [target compilation guide]: https://github.com/munich-quantum-toolkit/core/blob/v4.3.0/docs/mlir/target_compilation.md
 
