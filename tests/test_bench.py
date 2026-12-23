@@ -23,19 +23,17 @@ from typing import TYPE_CHECKING, Any, Literal, NoReturn, cast
 import networkx as nx
 import numpy as np
 import pytest
-from mqt.core.mlir import QCProgram
+from mqt.core.mlir import QCProgram, sample
 from qiskit import QuantumCircuit, qasm2, qasm3, qpy
 from qiskit.circuit import (
     Barrier,
     CircuitInstruction,
     ClassicalRegister,
-    Clbit,
     ForLoopOp,
     IfElseOp,
     Parameter,
     WhileLoopOp,
 )
-from qiskit.circuit.classical import expr
 from qiskit.circuit.library import (
     CXGate,
     GraphStateGate,
@@ -53,7 +51,6 @@ from qiskit.circuit.library import (
 )
 from qiskit.compiler import transpile
 from qiskit.primitives import StatevectorSampler
-from qiskit.providers.basic_provider import BasicSimulator
 from qiskit.quantum_info import Operator, Statevector, process_fidelity
 from qiskit.transpiler import (
     CouplingMap,
@@ -74,8 +71,7 @@ if TYPE_CHECKING:  # pragma: no cover
     from pathlib import Path
     from typing import BinaryIO
 
-    from qiskit.circuit import Gate
-    from qiskit.circuit.quantumcircuitdata import QuantumCircuitData
+    from qiskit.circuit import Clbit, Gate
 
 
 import mqt.bench.configuration_options
@@ -550,14 +546,15 @@ def test_ae_wide_power(probability: float, cosine: float, sine: float) -> None:
 @pytest.mark.parametrize("exact", [True, False])
 def test_iqpe(exact: bool) -> None:
     """Iterative and ordinary QPE estimate the same phase in the same bit order."""
-    qc = create_circuit("iqpe", 4, exact=exact)
-    reference = create_circuit("qpeexact" if exact else "qpeinexact", 4)
+    # Seed 9 selects the exact phase 3/8 (binary 0.011), which activates both feedback bits.
+    qc = create_circuit("iqpe", 4, exact=exact, seed=9)
+    reference = create_circuit("qpeexact" if exact else "qpeinexact", 4, seed=9)
     reference.remove_final_measurements()
     expected = Statevector(reference).probabilities(qargs=[0, 1, 2])
     assert np.isclose(expected.max(), 1) == exact
     counts = np.zeros(8)
-    for seed in range(256):
-        counts[int(_run_with_control_flow(qc, seed=seed), 2)] += 1
+    for bits, frequency in sample(qc, shots=256, seed=10).items():
+        counts[int(bits, 2)] = frequency
     np.testing.assert_allclose(counts / 256, expected, atol=0.08)
     assert qc.num_qubits == 2
 
@@ -653,55 +650,10 @@ def test_teleportation_state_preparation_rejects_classical_bits() -> None:
         create_circuit("teleportation", 3, state_preparation=prep)
 
 
-def _run_with_control_flow(qc: QuantumCircuit, *, seed: int) -> str:
-    """Sample a circuit with bit, register, and parity conditions.
-
-    Qiskit's statevector sampler does not support control flow. Execute these
-    small circuits instruction by instruction to test their classical feedback.
-    """
-    rng = np.random.default_rng(seed)
-    bit_index = {bit: i for i, bit in enumerate(qc.clbits)}
-    clbits = [0] * qc.num_clbits
-    state = Statevector.from_label("0" * qc.num_qubits)
-    state.seed(rng)
-
-    def value(item: Clbit | ClassicalRegister | expr.Expr) -> bool | int:
-        if isinstance(item, expr.Value):
-            return item.value
-        if isinstance(item, expr.Var):
-            return value(item.var)
-        if isinstance(item, ClassicalRegister):
-            return sum(clbits[bit_index[bit]] << i for i, bit in enumerate(item))
-        if isinstance(item, expr.Binary):
-            left, right = value(item.left), value(item.right)
-            if item.op == expr.Binary.Op.EQUAL:
-                return left == right
-            assert item.op == expr.Binary.Op.BIT_XOR
-            return left ^ right
-        assert isinstance(item, Clbit)
-        return clbits[bit_index[item]]
-
-    def run_block(instructions: QuantumCircuitData, qubit_map: dict, state: Statevector) -> Statevector:
-        for instruction in instructions:
-            op = instruction.operation
-            qubits = [qubit_map[q] for q in instruction.qubits]
-            if op.name == "measure":
-                outcome, state = state.measure(qubits)
-                clbits[bit_index[instruction.clbits[0]]] = int(outcome)
-            elif isinstance(op, IfElseOp):
-                condition = op.condition
-                passed = value(condition[0]) == condition[1] if isinstance(condition, tuple) else value(condition)
-                if passed:
-                    block = op.blocks[0]
-                    inner_map = dict(zip(block.qubits, qubits, strict=True))
-                    state = run_block(block.data, inner_map, state)
-            else:
-                state = state.evolve(op, qubits)
-        return state
-
-    run_block(qc.data, {q: i for i, q in enumerate(qc.qubits)}, state)
-    final_bits = [clbits[bit_index[bit]] for bit in qc.cregs[-1]]
-    return "".join(str(bit) for bit in reversed(final_bits))
+def _last_register_outcomes(qc: QuantumCircuit) -> set[str]:
+    """MQT Core puts the last classical register first in each count string."""
+    width = len(qc.cregs[-1])
+    return {bits[:width] for bits in sample(qc, shots=64, seed=10)}
 
 
 @pytest.mark.parametrize(("num_qubits", "bit"), [(3, 1), (6, 0), (6, 1), (9, 1)])
@@ -714,15 +666,12 @@ def test_teleportation_correctness(num_qubits: int, bit: int) -> None:
     qc = create_circuit("teleportation", num_qubits, state_preparation=prep)
     assert qc.num_clbits == num_qubits
     assert qc.count_ops()["if_else"] == 2 * (num_qubits // 3)
-    outcomes = {_run_with_control_flow(qc, seed=seed) for seed in range(20)}
-    assert outcomes == {str(bit) * (num_qubits // 3)}
+    assert _last_register_outcomes(qc) == {str(bit) * (num_qubits // 3)}
 
 
 def _success_rates(qc: QuantumCircuit, shots: int = 500) -> list[float]:
-    """Run the circuit on the BasicSimulator and return, for every round k, the fraction of shots with c[k] = 1."""
-    backend = BasicSimulator()
-    unrolled = PassManager(UnrollForLoops()).run(qc)
-    counts = backend.run(transpile(unrolled, backend), shots=shots, seed_simulator=42).result().get_counts()
+    """Return the fraction of shots with c[k] = 1 for each round k."""
+    counts = sample(qc, shots=shots, seed=10)
     return [sum(c for bits, c in counts.items() if bits[-1 - k] == "1") / shots for k in range(qc.num_clbits)]
 
 
@@ -939,8 +888,7 @@ def test_teleportation_preserves_phase() -> None:
     qc.h(2)
     qc.append(final_measurement.operation, final_measurement.qubits, final_measurement.clbits)
 
-    outcomes = {_run_with_control_flow(qc, seed=seed) for seed in range(20)}
-    assert outcomes == {"0"}
+    assert _last_register_outcomes(qc) == {"0"}
 
 
 def test_dj_constant_oracle() -> None:
@@ -1018,7 +966,7 @@ def test_dynamic_ghz(num_qubits: int) -> None:
         qc.cx(0, range(1, num_qubits))
     qc.h(0)
     qc.measure_all()
-    assert {_run_with_control_flow(qc, seed=seed) for seed in range(16)} == {"0" * num_qubits}
+    assert _last_register_outcomes(qc) == {"0" * num_qubits}
 
 
 @pytest.mark.parametrize(("num_qubits", "number"), [(1, 1), (3, 3), (4, 5)])
@@ -1028,7 +976,7 @@ def test_dynamic_qft(num_qubits: int, number: int) -> None:
     qc.x([i for i in range(num_qubits) if number & (1 << i)])
     qc.append(QFTGate(num_qubits).inverse(), range(num_qubits))
     qc.compose(create_circuit("dynamic_qft", num_qubits), inplace=True)
-    assert _run_with_control_flow(qc, seed=10) == format(number, f"0{num_qubits}b")
+    assert _last_register_outcomes(qc) == {format(number, f"0{num_qubits}b")}
 
 
 @pytest.mark.parametrize(
@@ -1054,7 +1002,7 @@ def test_error_correction(benchmark: str, width: int, error: Gate, qubit: int) -
     result = ClassicalRegister(1, "check")
     qc.add_register(result)
     qc.measure(0, result)
-    assert _run_with_control_flow(qc, seed=10) == "0"
+    assert _last_register_outcomes(qc) == {"0"}
     multiple = create_circuit(benchmark, 2 * width)
     assert multiple.num_qubits == 2 * width
     assert len({reg.name for reg in multiple.cregs}) == len(multiple.cregs)
@@ -1552,8 +1500,8 @@ def test_clifford_t_preserves_measurements(opt_level: int, measurement_case: str
     if measurement_case == "none":
         assert Operator(compiled).equiv(Operator(qc))
     else:
-        expected_result = "10 1" if measurement_case == "repeated" else "00 1"
-        assert BasicSimulator().run(compiled, shots=16).result().get_counts() == {expected_result: 16}
+        expected_result = "101" if measurement_case == "repeated" else "001"
+        assert sample(compiled, shots=16, seed=10) == {expected_result: 16}
 
 
 @pytest.mark.parametrize(
@@ -1935,17 +1883,14 @@ def test_save_circuit_write_error(
     assert "boom" in captured.err
 
 
-def test_stream_mode_mismatch_raises() -> None:
-    """Test that stream mode mismatch raises an error."""
+@pytest.mark.parametrize("fmt", list(OutputFormat))
+def test_stream_mode_mismatch_raises(fmt: OutputFormat) -> None:
+    """Reject the wrong stream type before writing any output."""
     qc = QuantumCircuit(1)
-
-    for fmt in (OutputFormat.QASM3, OutputFormat.QUAKE):
-        with pytest.raises(MQTBenchExporterError):
-            write_circuit(qc, io.BytesIO(), BenchmarkLevel.INDEP, fmt=fmt)
-
-    # Text stream + QPY → error
-    with pytest.raises(MQTBenchExporterError):
-        write_circuit(qc, io.StringIO(), BenchmarkLevel.INDEP, fmt=OutputFormat.QPY)
+    stream = io.StringIO() if fmt in (OutputFormat.QPY, OutputFormat.QIR_BITCODE) else io.BytesIO()
+    with pytest.raises(MQTBenchExporterError, match="requires a"):
+        write_circuit(qc, stream, BenchmarkLevel.ALG, fmt)
+    assert not stream.getvalue()
 
 
 def test_custom_target() -> None:
