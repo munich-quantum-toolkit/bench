@@ -18,11 +18,13 @@ from unittest.mock import Mock
 
 import numpy as np
 import pytest
+from mqt.core import ddsim
 from mqt.core import mlir as core
 from mqt.core.qdmi import ProgramFormat
-from mqt.core.qdmi.builtin_driver import open_device
 from qiskit import QuantumCircuit, qasm2, qasm3, qpy
 from qiskit.circuit import (
+    Delay,
+    Duration,
     ForLoopOp,
     Gate,
     IfElseOp,
@@ -32,9 +34,11 @@ from qiskit.circuit import (
     Store,
     WhileLoopOp,
 )
+from qiskit.circuit.classical import expr
 from qiskit.circuit.library import (
     CXGate,
     GlobalPhaseGate,
+    HGate,
     RZGate,
     RZZGate,
     SXGate,
@@ -82,7 +86,23 @@ def test_ibm_device_compilation(name: str) -> None:
         )
         for item in result.data
     )
-    assert result.count_ops().get("rzz", 0) == (2 if name.endswith("fractional") else 0)
+    assert ("rzz" in result.count_ops()) == name.endswith("fractional")
+
+
+def test_device_calibration_round_trip() -> None:
+    """MQT Core preserves gate calibration and qubit coherence from an offline MQT Bench device."""
+    target = get_device("ibm_heron_156")
+    restored = core.TargetEnvironment.from_qiskit(target, strict=True).target.to_qiskit()
+    gate = target["cz"][0, 1]
+    restored_gate = restored["cz"][0, 1]
+    assert restored_gate.duration == pytest.approx(gate.duration, abs=1e-12)
+    assert restored_gate.error == pytest.approx(gate.error)
+    assert target.qubit_properties is not None
+    assert restored.qubit_properties is not None
+    qubit = target.qubit_properties[0]
+    restored_qubit = restored.qubit_properties[0]
+    assert restored_qubit.t1 == pytest.approx(qubit.t1, abs=1e-12)
+    assert restored_qubit.t2 == pytest.approx(qubit.t2, abs=1e-12)
 
 
 def _measurement_probabilities(circuit: QuantumCircuit) -> dict[str, float]:
@@ -122,6 +142,25 @@ def test_native_equivalence(gateset: str) -> None:
     assert {item.operation.name for item in result.data} <= set(target.operation_names)
 
 
+@pytest.mark.parametrize("level", [BenchmarkLevel.NATIVEGATES, BenchmarkLevel.MAPPED])
+def test_h_rz_synthesis_with_delay(level: BenchmarkLevel) -> None:
+    """Synthesize rotations in H and RZ while preserving a delay between them."""
+    target = Target(num_qubits=1)
+    target.add_instruction(HGate())
+    target.add_instruction(RZGate(Parameter("theta")))
+    target.add_instruction(Delay(Parameter("t")))
+    source = QuantumCircuit(1)
+    source.ry(0.37, 0)
+    source.delay(32, 0, unit="ns")
+    source.rx(-0.2, 0)
+
+    result = get_benchmark(source, level, target=target, compiler="mqt")
+    assert set(result.count_ops()) == {"h", "rz", "delay"}
+    (delay,) = (item.operation for item in result.data if isinstance(item.operation, Delay))
+    assert delay.duration == expr.lift(Duration.ns(32))
+    assert Operator(result).equiv(Operator(source))
+
+
 def test_symbolic_independent_circuit() -> None:
     """Free parameters survive Core optimization and remain bindable by identity."""
     parameter = Parameter("theta")
@@ -139,7 +178,13 @@ def test_symbolic_independent_circuit() -> None:
 @pytest.mark.parametrize("level", [BenchmarkLevel.INDEP, BenchmarkLevel.NATIVEGATES, BenchmarkLevel.MAPPED])
 def test_compiler_options(level: BenchmarkLevel, monkeypatch: pytest.MonkeyPatch) -> None:
     """Use caller options for compilation and target-specific mirror recompilation."""
-    options = core.CompilationOptions(seed=17, mapping=core.MappingOptions(trials=2, iterations=2, lookahead=0))
+    options = core.CompilationOptions(
+        seed=17,
+        mapping=core.MappingOptions(trials=2, iterations=2, lookahead=0),
+        preserve_unitary=True,
+        verify=True,
+        verification_tolerance=1e-8,
+    )
     adapter = import_module("mqt.bench._mqt_compiler")
     compile_circuit = Mock(wraps=adapter.compile_circuit)
     monkeypatch.setattr(adapter, "compile_circuit", compile_circuit)
@@ -171,6 +216,9 @@ def test_compiler_options(level: BenchmarkLevel, monkeypatch: pytest.MonkeyPatch
         "seed": 17,
         "enable_statistics": False,
         "enable_timing": False,
+        "preserve_unitary": True,
+        "verify": True,
+        "verification_tolerance": 1e-8,
         "mapping": {"trials": 2, "iterations": 2, "lookahead": 0, "search_memory_limit": 268435456},
     }
 
@@ -229,6 +277,19 @@ def test_mirror_without_qiskit_transpilation(level: BenchmarkLevel, monkeypatch:
     assert result.count_ops().get("barrier", 0) >= 1
     assert result.count_ops().get("cx", 0) + result.count_ops().get("cz", 0) >= 4
     assert _measurement_probabilities(result) == pytest.approx({"0" * result.num_clbits: 1.0})
+
+
+@pytest.mark.parametrize("level", [BenchmarkLevel.NATIVEGATES, BenchmarkLevel.MAPPED])
+def test_mirror_keeps_phase_before_readout(level: BenchmarkLevel) -> None:
+    """A terminal CZ must survive compilation so the mirror exercises both active wires."""
+    circuit = QuantumCircuit(3, 2)
+    circuit.cz(0, 1)
+    circuit.measure([0, 1], [0, 1])
+    result = get_benchmark(
+        circuit, level, target=get_device("iqm_crystal_5"), compiler="mqt", generate_mirror_circuit=True
+    )
+    assert result.count_ops()["cz"] == 2
+    assert result.num_clbits == 2
 
 
 def test_zero_depth_walk_mirror() -> None:
@@ -323,7 +384,7 @@ def test_ion_gates_in_control_flow() -> None:
     gate = conditional.blocks[0].data[0].operation
     assert gate.name == "gpi"
     assert gate.params == pytest.approx([0.13])
-    assert core.QCProgram.from_qiskit(result).to_qco().sample(shots=16, seed=42) == {"11": 16}
+    assert core.sample(result, shots=16, seed=42) == {"11": 16}
 
 
 def test_compiled_input_layout_is_not_mutated() -> None:
@@ -467,7 +528,7 @@ def test_classical_feed_forward(level: BenchmarkLevel) -> None:
     circuit.measure([1, 2], [1, 0])
     target = get_device("iqm_crystal_5")
     result = get_benchmark(circuit, level, target=target, compiler="mqt")
-    assert core.QCProgram.from_qiskit(result).to_qco().sample(shots=16, seed=42) == {"101": 16}
+    assert core.sample(result, shots=16, seed=42) == {"101": 16}
 
 
 def test_nested_target_validation(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -567,7 +628,7 @@ def test_native_compilation_preserves_logical_wires(ending: str, *, idle_qubit: 
 @pytest.mark.parametrize("mapped", [False, True])
 @pytest.mark.parametrize("symbolic", [False, True])
 def test_fractional_heron_mqt(*, mapped: bool, symbolic: bool) -> None:
-    """Core keeps numeric fractional entanglers and safely lowers unknown angles."""
+    """MQT Core folds numeric and symbolic rotations into the device angle range."""
     target = get_target_for_gateset("ibm_heron_fractional", 2)
     compile_circuit = get_benchmark_mapped if mapped else get_benchmark_native_gates
     theta = Parameter("theta")
@@ -576,13 +637,14 @@ def test_fractional_heron_mqt(*, mapped: bool, symbolic: bool) -> None:
         circuit = QuantumCircuit(2)
         circuit.rzz(parameter, 0, 1)
         result = compile_circuit(circuit, None, target, compiler="mqt", random_parameters=False)
-        assert all(
-            target.instruction_supported(item.operation.name, parameters=item.operation.params) for item in result.data
-        )
-        assert result.count_ops()["rzz"] == (2 if symbolic else 1)
+        assert "rzz" in result.count_ops()
         for angle in angles if symbolic else (parameter,):
             bound_circuit = circuit.assign_parameters({theta: angle}) if symbolic else circuit
             bound_result = result.assign_parameters({theta: angle}) if symbolic else result
+            assert all(
+                target.instruction_supported(item.operation.name, parameters=item.operation.params)
+                for item in bound_result.data
+            )
             assert np.allclose(Operator.from_circuit(bound_result).data, Operator(bound_circuit).data)
 
 
@@ -627,7 +689,9 @@ def test_qir_export(
     else:
         assert data.startswith(b"BC\xc0\xde")
 
-    device = open_device("mqt.ddsim.default")
+    restored = core.QCProgram.from_qir(data)
+    assert core.sample(restored, shots=8, seed=42) == {"10": 8}
+    device = ddsim.open_device(num_qubits=circuit.num_qubits)
     job = device.submit_job(data, program_format, 8)
     assert job.wait()
     assert job.get_counts() == {"10": 8}
@@ -643,7 +707,7 @@ def test_qir_feedback_and_export_errors(tmp_path: Path) -> None:
     circuit.measure(1, 1)
     stream = io.StringIO()
     write_circuit(circuit, stream, BenchmarkLevel.ALG, OutputFormat.QIR, qir_profile="adaptive")
-    device = open_device("mqt.ddsim.default")
+    device = ddsim.open_device(num_qubits=circuit.num_qubits)
     job = device.submit_job(stream.getvalue(), ProgramFormat.QIR_ADAPTIVE_STRING, 8)
     assert job.wait()
     assert job.get_counts() == {"11": 8}
@@ -738,7 +802,7 @@ def test_qir_compiled_circuit(
     assert circuit == original
     assert circuit.layout == original.layout
     assert circuit.metadata == original.metadata
-    device = open_device("mqt.ddsim.default")
+    device = ddsim.open_device(num_qubits=circuit.num_qubits)
     job = device.submit_job(stream.getvalue(), program_format, 8)
     assert job.wait()
     assert job.get_counts() == {"10": 8}

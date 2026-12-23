@@ -22,7 +22,7 @@ from qiskit import generate_preset_pass_manager
 from qiskit.circuit import CircuitError, ClassicalRegister, Gate, QuantumCircuit, SessionEquivalenceLibrary
 from qiskit.compiler import transpile
 from qiskit.transpiler import Layout, StagedPassManager, Target
-from qiskit.transpiler.passes import OptimizeCliffordT
+from qiskit.transpiler.passes import BarrierBeforeFinalMeasurements, OptimizeCliffordT
 
 from .benchmarks import create_circuit
 from .error_correction import get_available_encoding_names, get_transpiler
@@ -247,6 +247,9 @@ def _get_mqt_benchmark(
     """Compile the circuit and its optional mirror without Qiskit transpilation."""
     from ._mqt_compiler import compile_circuit  # ruff:ignore[import-outside-top-level]
 
+    if generate_mirror_circuit and target is not None and circuit.num_clbits:
+        # Keep phases needed by the inverse while leaving readout visible to the mapper.
+        circuit = BarrierBeforeFinalMeasurements()(circuit)
     compiled = compile_circuit(circuit, target, mapped=mapped, options=compiler_options)
     if generate_mirror_circuit:
         compiled = _create_mirror_circuit(compiled)

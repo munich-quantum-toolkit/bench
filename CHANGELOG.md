@@ -28,6 +28,9 @@ that minor releases may include breaking changes.
 
 ### Changed
 
+- ⬆️ Require MQT Core 4.3 or newer. Record verification and phase preservation
+  settings in compiler metadata and keep terminal phase gates in MQT Core
+  mirrors ([#1243]) ([**@simon1hofmann**])
 - ⚡ Build GHZ circuits faster by adding the CX chain in one call ([#1237])
   ([**@simon1hofmann**])
 - ⚡ Use `all-to-all` in export headers for fully connected coupling maps
@@ -370,6 +373,7 @@ _📚 Refer to the [GitHub Release Notes] for previous changelogs._
 
 <!-- PR links (sorted by PR number in descending order) -->
 
+[#1243]: https://github.com/munich-quantum-toolkit/bench/pull/1243
 [#1237]: https://github.com/munich-quantum-toolkit/bench/pull/1237
 [#1236]: https://github.com/munich-quantum-toolkit/bench/pull/1236
 [#1235]: https://github.com/munich-quantum-toolkit/bench/pull/1235
