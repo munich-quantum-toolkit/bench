@@ -638,7 +638,7 @@ def get_benchmark(
     elif level is BenchmarkLevel.MAPPED:
         generate = get_benchmark_mapped
     else:
-        assert_never(level)
+        return assert_never(level)
 
     if target is None:
         msg = f"Target must be provided for '{level.name.lower()}' level."
