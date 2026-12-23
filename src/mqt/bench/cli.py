@@ -144,7 +144,7 @@ def main() -> None:
     args = parser.parse_args()
 
     if args.list_benchmarks:
-        for name, description in sorted(get_benchmark_catalog().items()):
+        for name, description in get_benchmark_catalog().items():
             print(f"{name}: {description}")
         return
     if args.list_targets:

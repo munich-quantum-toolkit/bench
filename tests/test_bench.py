@@ -19,6 +19,7 @@ from enum import StrEnum
 from functools import cache
 from importlib import metadata
 from typing import TYPE_CHECKING, Any, Literal, NoReturn, cast
+from unittest.mock import patch
 
 import networkx as nx
 import numpy as np
@@ -1334,6 +1335,13 @@ def test_get_benchmark_faulty_parameters(kwargs: dict[str, Any], message: str) -
         get_benchmark(**kwargs)
 
 
+def test_get_benchmark_rejects_string_level() -> None:
+    """A CLI level name must not silently select a compilation level in the Python API."""
+    target = get_target_for_gateset("ibm_heron", 3)
+    with pytest.raises(AssertionError):
+        get_benchmark("ghz", cast("BenchmarkLevel", "mapped"), 3, target)
+
+
 @pytest.mark.parametrize("level", list(BenchmarkLevel))
 def test_invalid_circuit_size_combinations(level: BenchmarkLevel) -> None:
     """Every level rejects a size with a circuit and requires a positive size with a name."""
@@ -2103,54 +2111,55 @@ def test_algorithm_mirror_preserves_input_layout() -> None:
     assert mirror.layout.final_index_layout() == [0, 1, 2]
 
 
-def test_dynamic_benchmark_registration(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_dynamic_benchmark_registration() -> None:
     """A benchmark registered at runtime should immediately be visible through the public helpers."""
-    get_benchmark_catalog()
-    monkeypatch.setattr("mqt.bench.benchmarks._registry._REGISTRY", {})
+    builtins = get_benchmark_catalog()
+    with patch.dict("mqt.bench.benchmarks._registry._REGISTRY"):
 
-    @register_benchmark("dummy_benchmark", description="Dummy benchmark")
-    @cache
-    def _dummy_factory(num_qubits: int) -> QuantumCircuit:
-        circuit = QuantumCircuit(num_qubits, name="dummy_benchmark")
-        circuit.rx(Parameter("angle"), 0)
-        return circuit
+        @register_benchmark("dummy_benchmark", description="Dummy benchmark")
+        @cache
+        def _dummy_factory(num_qubits: int) -> QuantumCircuit:
+            circuit = QuantumCircuit(num_qubits, name="dummy_benchmark")
+            circuit.rx(Parameter("angle"), 0)
+            return circuit
 
-    assert "dummy_benchmark" in get_available_benchmark_names()
-    assert get_benchmark_catalog()["dummy_benchmark"] == "Dummy benchmark"
-    assert get_benchmark_description("dummy_benchmark") == "Dummy benchmark"
+        catalog = get_benchmark_catalog()
+        assert catalog == {**builtins, "dummy_benchmark": "Dummy benchmark"}
+        assert list(catalog) == get_available_benchmark_names()
+        assert get_benchmark_description("dummy_benchmark") == "Dummy benchmark"
 
-    for width in (2, 3):
-        benchmark = create_circuit("dummy_benchmark", width)
-        assert benchmark.name == "dummy_benchmark"
-        assert benchmark.num_qubits == width
+        for width in (2, 3):
+            benchmark = create_circuit("dummy_benchmark", width)
+            assert benchmark.name == "dummy_benchmark"
+            assert benchmark.num_qubits == width
 
-    template = _dummy_factory(1)
-    first = get_benchmark_alg("dummy_benchmark", 1, seed=1)
-    second = get_benchmark_alg("dummy_benchmark", 1, seed=2)
-    assert template.num_parameters == 1
-    assert not template.metadata
-    assert first.metadata["mqt_bench_generation"]["options"] == {"seed": 1}
-    assert second.metadata["mqt_bench_generation"]["parameter_seed"] == 2
-    assert not Operator(first).equiv(Operator(second))
+        template = _dummy_factory(1)
+        first = get_benchmark_alg("dummy_benchmark", 1, seed=1)
+        second = get_benchmark_alg("dummy_benchmark", 1, seed=2)
+        assert template.num_parameters == 1
+        assert not template.metadata
+        assert first.metadata["mqt_bench_generation"]["options"] == {"seed": 1}
+        assert second.metadata["mqt_bench_generation"]["parameter_seed"] == 2
+        assert not Operator(first).equiv(Operator(second))
 
-    with pytest.raises(
-        ValueError,
-        match=re.escape(
-            f"'nonexistent_benchmark' is not a supported benchmark. Available benchmarks: {get_available_benchmark_names()}"
-        ),
-    ):
-        create_circuit("nonexistent_benchmark", 3)
+        with pytest.raises(
+            ValueError,
+            match=re.escape(
+                f"'nonexistent_benchmark' is not a supported benchmark. Available benchmarks: {get_available_benchmark_names()}"
+            ),
+        ):
+            create_circuit("nonexistent_benchmark", 3)
 
-    with pytest.raises(ValueError, match="already registered"):
-        register_benchmark("dummy_benchmark")(QuantumCircuit)
+        with pytest.raises(ValueError, match="already registered"):
+            register_benchmark("dummy_benchmark")(QuantumCircuit)
 
 
 def test_catalogue_and_names_match() -> None:
-    """Every entry returned by benchmark_catalogue must appear in benchmark_names and vice-versa."""
+    """The catalog lists benchmarks in the same order as the available names."""
     names = get_available_benchmark_names()
     cat = get_benchmark_catalog()
 
-    assert set(cat) == set(names), "Name → description mapping is out of sync with benchmark_names()"
+    assert list(cat) == names
 
     # all descriptions are strings (may be empty)
     assert all(isinstance(desc, str) for desc in cat.values())

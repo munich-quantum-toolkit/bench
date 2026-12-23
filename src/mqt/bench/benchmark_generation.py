@@ -561,33 +561,22 @@ def get_benchmark(
         )
 
     if level is BenchmarkLevel.NATIVEGATES:
-        if target is None:
-            msg = "Target must be provided for 'nativegates' level."
-            raise ValueError(msg)
-        return get_benchmark_native_gates(
-            benchmark=benchmark,
-            circuit_size=circuit_size,
-            target=target,
-            opt_level=opt_level,
-            compiler=compiler,
-            generate_mirror_circuit=generate_mirror_circuit,
-            random_parameters=random_parameters,
-            **kwargs,
-        )
+        generate = get_benchmark_native_gates
+    elif level is BenchmarkLevel.MAPPED:
+        generate = get_benchmark_mapped
+    else:
+        return assert_never(level)
 
-    if level is BenchmarkLevel.MAPPED:
-        if target is None:
-            msg = "Target must be provided for 'mapped' level."
-            raise ValueError(msg)
-        return get_benchmark_mapped(
-            benchmark=benchmark,
-            circuit_size=circuit_size,
-            target=target,
-            opt_level=opt_level,
-            compiler=compiler,
-            generate_mirror_circuit=generate_mirror_circuit,
-            random_parameters=random_parameters,
-            **kwargs,
-        )
-
-    return assert_never(level)
+    if target is None:
+        msg = f"Target must be provided for '{level.name.lower()}' level."
+        raise ValueError(msg)
+    return generate(
+        benchmark=benchmark,
+        circuit_size=circuit_size,
+        target=target,
+        opt_level=opt_level,
+        compiler=compiler,
+        generate_mirror_circuit=generate_mirror_circuit,
+        random_parameters=random_parameters,
+        **kwargs,
+    )
