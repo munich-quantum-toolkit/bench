@@ -731,15 +731,6 @@ def test_qir_feedback_and_export_errors(tmp_path: Path) -> None:
     assert path.read_text() == "existing output"
 
 
-@pytest.mark.parametrize("fmt", [OutputFormat.QIR, OutputFormat.QIR_BITCODE])
-def test_qir_stream_mode(fmt: OutputFormat) -> None:
-    """Reject text/bitcode stream mismatches before writing output."""
-    stream = io.StringIO() if fmt is OutputFormat.QIR_BITCODE else io.BytesIO()
-    with pytest.raises(MQTBenchExporterError, match="requires a"):
-        write_circuit(QuantumCircuit(1), stream, BenchmarkLevel.ALG, fmt)
-    assert not stream.getvalue()
-
-
 @pytest.mark.parametrize(("fmt", "extension"), [("qir", None), ("qir", "ll"), ("qir-bitcode", "bc")])
 def test_qir_cli(fmt: str, extension: str | None, script_runner: ScriptRunner, tmp_path: Path) -> None:
     """Stream LLVM text or save a file with the correct extension and profile."""

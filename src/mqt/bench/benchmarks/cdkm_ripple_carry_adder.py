@@ -12,9 +12,9 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from qiskit.circuit import ClassicalRegister
 from qiskit.synthesis import adder_ripple_c04
 
+from ._arithmetic import measure_result
 from ._registry import register_benchmark
 
 if TYPE_CHECKING:
@@ -55,11 +55,6 @@ def create_circuit(num_qubits: int, kind: str = "full") -> QuantumCircuit:
         raise ValueError(msg)
 
     qc = adder_ripple_c04(num_state_qubits, kind)
-    result = ClassicalRegister(num_state_qubits + (kind != "fixed"), "result")
-    qc.add_register(result)
     start = num_state_qubits + (kind == "full")
-    qc.barrier()
-    qc.measure(qc.qubits[start : start + len(result)], result)
-    qc.name = "cdkm_ripple_carry_adder"
-
-    return qc
+    width = num_state_qubits + (kind != "fixed")
+    return measure_result(qc, qc.qubits[start : start + width], "cdkm_ripple_carry_adder")

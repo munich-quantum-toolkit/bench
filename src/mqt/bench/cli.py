@@ -144,7 +144,7 @@ def main() -> None:
     args = parser.parse_args()
 
     if args.list_benchmarks:
-        for name, description in sorted(get_benchmark_catalog().items()):
+        for name, description in get_benchmark_catalog().items():
             print(f"{name}: {description}")
         return
     if args.list_targets:
@@ -216,7 +216,7 @@ def main() -> None:
         fmt = OutputFormat(args.output_format)
 
         # Text formats stream to stdout unless saving is requested.
-        if fmt not in (OutputFormat.QPY, OutputFormat.QIR_BITCODE) and not args.save:
+        if not fmt.is_binary and not args.save:
             assert isinstance(sys.stdout, TextIOBase)
             try:
                 write_circuit(circuit, sys.stdout, level, fmt, target, qir_profile=args.qir_profile)
