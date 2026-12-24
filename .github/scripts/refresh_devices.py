@@ -59,10 +59,6 @@ _DEVICES = {
 _ALIASES = {"prx": "r", "xx": "rxx", "zz": "rzz", "cnot": "cx", "i": "id"}
 
 
-class CalibrationLossError(ValueError):
-    """A refresh would discard a known calibration."""
-
-
 def _bounded_rzz(op: Device.Operation, name: str, free_params: int) -> bool:
     """Only Forte's ZZ interval is supported among restricted gates."""
     domain = op.parameter_domain()
@@ -279,7 +275,7 @@ def _validate_refresh(model: Target, expected: Target, *, report: Snapshot | Non
     if lost:
         msg = f"{model.description} would lose calibration data for {', '.join(sorted(lost))}."
         _report(msg)
-        raise CalibrationLossError(msg)
+        raise ValueError(msg)
 
 
 def capture(name: str, provider: Literal["iqm", "braket"]) -> str:
@@ -306,22 +302,35 @@ def capture(name: str, provider: Literal["iqm", "braket"]) -> str:
 
 
 def main() -> None:
-    """Write only a complete, validated provider batch to the staging directory."""
+    """Stage changed reports only after the whole provider batch passes validation."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("provider", choices=_DEVICES)
     parser.add_argument("output", type=Path)
     args = parser.parse_args()
     batch = {}
-    losses = []
+    errors = {}
     for name in _DEVICES[args.provider]:
         _report(f"Reading `{name}`.")
         try:
-            batch[name] = capture(name, args.provider)
-        except CalibrationLossError as exc:
-            losses.append(str(exc))
-    if losses:
-        parser.error("\n".join(losses))
+            payload = capture(name, args.provider)
+        except ValueError as exc:
+            errors[name] = str(exc)
+            continue
+        previous = provider_snapshot(name)
+        if previous is not None:
+            # Compare JSON values so angle bounds use arrays in both reports.
+            current = json.loads(payload)
+            current["source"]["captured_at"] = previous["source"].get("captured_at")
+            if current == previous:
+                continue
+        batch[name] = payload
+    if errors:
+        _report(f"Validation failed for {', '.join(errors)}. No reports were written.")
+        parser.error("\n".join(f"{name}: {error}" for name, error in errors.items()))
     args.output.mkdir(parents=True, exist_ok=False)
+    if not batch:
+        _report("All provider reports are up to date.")
+        return
     for name, payload in batch.items():
         (args.output / f"{name}.qdmi.json").write_text(payload, encoding="utf-8")
     _report("Provider reports keep missing values as null. MQT Bench uses catalog estimates for missing gate data.")

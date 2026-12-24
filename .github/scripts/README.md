@@ -2,8 +2,9 @@
 
 Before a release, run **Refresh device snapshots** on `main` once for each
 approved provider. Choose `iqm` for Garnet and Emerald or `braket` for AQT IBEX
-Q1, IonQ Forte and IonQ Forte Enterprise. The workflow signs the commit and
-opens a draft PR. A new run returns an existing PR to draft.
+Q1, IonQ Forte and IonQ Forte Enterprise. When reports change, the workflow
+signs the commit and opens a draft PR or returns the existing PR to draft. If
+all reports match `main`, the workflow leaves any existing PR untouched.
 
 The workflow uses `GITHUB_TOKEN` to open or update the PR. A maintainer with
 write access must select **Approve workflows to run** on the PR to start CI.
@@ -40,6 +41,10 @@ timings, fidelities and missing values (`null`). Multiply each timing by the
 scale factor before converting from the source unit to seconds. The workflow
 leaves the static `catalog.json` unchanged.
 
+`source.captured_at` records when MQT Bench queried the device. The calibration
+can be older. The workflow skips reports where only the query time changed.
+Changes to the calibration set ID or software versions still appear in the PR.
+
 MQT Bench converts each fidelity to an error with `1 - fidelity`. For each
 placement, it uses the provider's gate duration and error, then the provider's
 device-wide values for that gate. The offline model uses catalog estimates only
@@ -49,6 +54,17 @@ appends new placements sorted by qubit indices. The offline IQM model adds
 classical control (`if_else` and `store`) and treats CZ gates as bidirectional.
 Like MQT Core, the release tool skips IQM's `cc_prx` and `measure_ff` feedback
 operations.
+
+The pinned IQM driver (`iqm-qdmi` 1.6.1) exposes the calibration set ID but no
+calibration timestamp. It reads Ramsey `t2_time` and truncates T1 and T2 to
+whole microseconds. Values below 1 µs appear as `null`. It supplies one readout
+fidelity per qubit, so the Qiskit target has a single error rate for both
+readout directions.
+
+The 15 µs measurement duration for `iqm_crystal_20` is a catalog estimate
+inherited from the
+[Apollo calibration](https://github.com/munich-quantum-toolkit/bench/blob/96e564a147497ec824e17dbb8feb917dd96b0db9/src/mqt/bench/calibration_files/iqm_apollo_calibration.json#L160-L162).
+The original data does not say whether it includes reset or cooldown.
 
 Braket may omit virtual Z rotations on Forte and Forte Enterprise. The catalog
 supplies those rotations with zero duration and error. IBEX must report RZ.
@@ -68,10 +84,12 @@ diff and run the test suite before merging.
 
 ## Diagnose a failed refresh
 
-The workflow summary lists each device before the query starts. If a query
-fails, use the last device name to identify the affected model. Reproduce the
-query in a trusted local environment with the same provider access. Select `iqm`
-or `braket` and a new directory. Keep diagnostic output private.
+The workflow checks the remaining devices after a validation error and lists all
+affected models in the summary. If any device fails validation, the workflow
+publishes no reports. If a provider query stops the run, check the last device
+name in the summary. Reproduce the query in a trusted local environment with the
+same provider access. Select `iqm` or `braket` and a new directory. Keep
+diagnostic output private.
 
 ```sh
 uv run --locked --group snapshots python .github/scripts/refresh_devices.py iqm /tmp/iqm-snapshots

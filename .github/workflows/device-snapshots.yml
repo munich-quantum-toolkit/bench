@@ -22,6 +22,8 @@ jobs:
     timeout-minutes: 15
     permissions:
       contents: read
+    outputs: &reports
+      artifact: ${{ steps.upload.outputs.artifact-id }}
     steps:
       - name: Check IQM approval
         env:
@@ -45,6 +47,8 @@ jobs:
           test -n "$IQM_TOKEN"
           .venv/bin/python .github/scripts/refresh_devices.py iqm staging >/dev/null 2>&1
       - &upload
+        id: upload
+        if: hashFiles('staging/*.qdmi.json') != ''
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: snapshots
@@ -60,6 +64,7 @@ jobs:
     permissions:
       contents: read
       id-token: write
+    outputs: *reports
     steps:
       - name: Check Braket approval
         env:
@@ -89,7 +94,7 @@ jobs:
 
   propose:
     needs: [iqm, braket]
-    if: ${{ !cancelled() && (needs.iqm.result == 'success' || needs.braket.result == 'success') }}
+    if: ${{ !cancelled() && !failure() && (needs.iqm.outputs.artifact || needs.braket.outputs.artifact) }}
     runs-on: ubuntu-latest
     permissions:
       contents: write

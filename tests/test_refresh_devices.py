@@ -261,8 +261,7 @@ def braket(monkeypatch: pytest.MonkeyPatch) -> dict[str, Mock]:
     return devices
 
 
-@pytest.mark.usefixtures("braket")
-def test_braket_refresh(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+def test_braket_refresh(braket: dict[str, Mock], monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     """Round-trip the whole batch and report the new Forte angle restriction."""
     summary = tmp_path / "summary.md"
     output = tmp_path / "snapshots"
@@ -293,6 +292,8 @@ def test_braket_refresh(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None
         assert report is not None
         assert report["source"]["device_id"] == device_id
         assert "rz" not in report["operations"]
+        report["source"]["captured_at"] = "2020-01-01T00:00:00+00:00"
+        (output / f"{name}.qdmi.json").write_text(json.dumps(report), encoding="utf-8")
         forte = get_device(name)
         assert forte.gate_has_angle_bounds("rzz")
         assert all(p.duration == p.error == 0 for p in forte["rz"].values())
@@ -302,17 +303,39 @@ def test_braket_refresh(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None
     with pytest.raises(ValueError, match="Expected a snapshot for 'other'"):
         read_report("other")
 
+    # A new query time alone should leave the stored reports untouched.
+    repeat = tmp_path / "repeat"
+    monkeypatch.setattr("sys.argv", [str(_REFRESH), "braket", str(repeat)])
+    refresh.main()
+    assert not list(repeat.glob("*.qdmi.json"))
 
-def test_ibex_width(braket: dict[str, Mock], monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-    """Check device width before querying pairwise calibrations."""
+    braket[_IBEX].version.return_value = "2.0"
+    changed = tmp_path / "changed"
+    monkeypatch.setattr("sys.argv", [str(_REFRESH), "braket", str(changed)])
+    refresh.main()
+    assert list(changed.iterdir()) == [changed / f"{_IBEX}.qdmi.json"]
+
+
+def test_invalid_batch(
+    braket: dict[str, Mock], monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Report each invalid device and withhold the entire batch."""
     ibex = braket[_IBEX]
     xx = _gate(ibex, "xx")
     ibex.qubits_num.return_value = 36
+    forte = braket["ionq_forte_36"]
+    rz = _operation("rz", 1, 1)
+    rz.sites.return_value = forte.sites()[:3]
+    forte.operations.return_value = (*forte.operations(), rz)
     output = tmp_path / "snapshots"
     monkeypatch.setattr("sys.argv", [str(_REFRESH), "braket", str(output)])
-    with pytest.raises(ValueError, match="width"):
+    with pytest.raises(SystemExit):
         refresh.main()
+    errors = capsys.readouterr().err
+    assert "width of aqt_ibex_12" in errors
+    assert "Missing rz placements on ionq_forte_36" in errors
     xx.duration.assert_not_called()
+    braket["ionq_forte_enterprise_36"].operations.assert_called()
     assert not output.exists()
 
 
