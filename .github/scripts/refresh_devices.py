@@ -286,19 +286,23 @@ def capture(name: str, provider: Literal["iqm", "braket"]) -> str | None:
         if secret and json.dumps(secret)[1:-1] in payload:
             msg = "Refusing to export credentials."
             raise ValueError(msg)
-    model = load_snapshot(name, provider=data)
-    _validate_refresh(model, expected)
-    get_benchmark("ghz", BenchmarkLevel.MAPPED, 3, target=model)
     previous = provider_snapshot(name)
+    unchanged = False
     if previous is not None:
         # Compare JSON values so angle bounds use arrays in both reports.
         current = json.loads(payload)
         current["source"]["captured_at"] = previous["source"].get("captured_at")
-        if current == previous:
-            return None
-        # Compare raw reports because catalog estimates can hide lost measurements.
-        _validate_refresh(target_from_snapshot(data), target_from_snapshot(previous), report=data)
-    return payload
+        unchanged = current == previous
+
+    model = expected
+    if not unchanged:
+        model = load_snapshot(name, provider=data)
+        _validate_refresh(model, expected)
+        if previous is not None:
+            # Catalog estimates can hide lost measurements.
+            _validate_refresh(target_from_snapshot(data), target_from_snapshot(previous), report=data)
+    get_benchmark("ghz", BenchmarkLevel.MAPPED, 3, target=model)
+    return None if unchanged else payload
 
 
 def main() -> None:
