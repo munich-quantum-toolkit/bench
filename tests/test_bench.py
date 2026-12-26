@@ -33,6 +33,7 @@ from qiskit.circuit import (
     ForLoopOp,
     IfElseOp,
     Parameter,
+    QuantumRegister,
     WhileLoopOp,
 )
 from qiskit.circuit.library import (
@@ -296,11 +297,13 @@ def test_arithmetic_mirror_measurements() -> None:
 
 def test_mirror_with_unused_classical_registers() -> None:
     """Keep unused registers and measure only active qubits into a new register."""
-    circuit = QuantumCircuit(2)
+    circuit = QuantumCircuit(QuantumRegister(2, "meas__"))
     circuit.add_register(ClassicalRegister(2, "meas"), ClassicalRegister(1, "meas_"))
+    circuit.barrier()
     circuit.h(1)
     mirror = get_benchmark_alg(circuit, generate_mirror_circuit=True)
     assert mirror.cregs[:-1] == circuit.cregs
+    assert mirror.cregs[-1].name != circuit.qregs[0].name
     measurements = [item for item in mirror.data if item.operation.name == "measure"]
     assert [(item.qubits, item.clbits) for item in measurements] == [((mirror.qubits[1],), (mirror.cregs[-1][0],))]
     mirror.remove_final_measurements()
