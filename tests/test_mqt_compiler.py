@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import io
 import json
-from importlib import import_module
+from importlib.metadata import version
 from typing import TYPE_CHECKING, cast
 from unittest.mock import Mock
 
@@ -189,9 +189,8 @@ def test_compiler_options(level: BenchmarkLevel, monkeypatch: pytest.MonkeyPatch
         verify=True,
         verification_tolerance=1e-8,
     )
-    adapter = import_module("mqt.bench._mqt_compiler")
-    compile_circuit = Mock(wraps=adapter.compile_circuit)
-    monkeypatch.setattr(adapter, "compile_circuit", compile_circuit)
+    compile_program = Mock(wraps=core.compile_program)
+    monkeypatch.setattr(core, "compile_program", compile_program)
     configuration: ConfigurationOptions = {"compiler_options": options, "seed": 42}
 
     result = get_benchmark(
@@ -204,7 +203,9 @@ def test_compiler_options(level: BenchmarkLevel, monkeypatch: pytest.MonkeyPatch
         generate_mirror_circuit=True,
     )
     expected_calls = 1 if level is BenchmarkLevel.INDEP else 2
-    assert [call.kwargs["options"] for call in compile_circuit.call_args_list] == [options] * expected_calls
+    calls = compile_program.call_args_list
+    assert [call.kwargs["options"] for call in calls] == [options] * expected_calls
+    assert calls[0].kwargs["target"] is calls[-1].kwargs["target"]
     generation = result.metadata["mqt_bench_generation"]
     assert generation["benchmark"] == "ghz"
     assert generation["level"] == level.name.lower()
@@ -276,7 +277,11 @@ def test_mirror_without_qiskit_transpilation(level: BenchmarkLevel, monkeypatch:
     target = get_device("iqm_crystal_5") if level == BenchmarkLevel.MAPPED else get_target_for_gateset("ibm_heron", 3)
     monkeypatch.setattr("mqt.bench.benchmark_generation.transpile", reject_transpile)
     monkeypatch.setattr("mqt.bench.benchmark_generation.generate_preset_pass_manager", reject_transpile)
+    compile_program = Mock(wraps=core.compile_program)
+    monkeypatch.setattr(core, "compile_program", compile_program)
     result = get_benchmark("ghz", level, 3, target=target, compiler="mqt", generate_mirror_circuit=True)
+    # Only Heron needs a second compilation to lower SX-dagger.
+    assert compile_program.call_count == (2 if level is BenchmarkLevel.NATIVEGATES else 1)
     assert result.name == "ghz_mirror"
     assert result.count_ops().get("barrier", 0) >= 1
     assert result.count_ops().get("cx", 0) + result.count_ops().get("cz", 0) >= 4
@@ -527,7 +532,7 @@ def test_qiskit_recompilation_provenance(level: BenchmarkLevel) -> None:
     circuit = get_benchmark_indep("ghz", 3, compiler="mqt")
     target = get_target_for_gateset("ibm_heron", 3)
     result = get_benchmark(circuit, level, target=target)
-    assert result.metadata["mqt_bench_compiler"]["name"] == "qiskit"
+    assert result.metadata["mqt_bench_compiler"] == {"name": "qiskit", "version": version("qiskit")}
     assert circuit.metadata["mqt_bench_compiler"]["name"] == "mqt"
 
 
