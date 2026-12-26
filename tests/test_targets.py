@@ -412,9 +412,12 @@ def test_native_output_can_be_controlled_and_recompiled(gateset: str, level: Ben
     target = get_target_for_gateset(gateset, 2)
     target.description = "custom target"
     result = get_benchmark(circuit, level, target=target, random_parameters=False)
+    if gateset == "rigetti":
+        target.operation_from_name("rxpi2").params = [0.1]
     for value in [-0.37, 0.29]:
         bound = result.assign_parameters({theta: value})
         expected = Operator(bound).data
+        np.testing.assert_allclose(expected, Operator(circuit.assign_parameters({theta: value})).data, atol=1e-12)
         recompiled = transpile(bound, basis_gates=["rz", "sx", "x", "cx"])
         np.testing.assert_allclose(Operator.from_circuit(recompiled).data, expected, atol=1e-12)
         np.testing.assert_allclose(

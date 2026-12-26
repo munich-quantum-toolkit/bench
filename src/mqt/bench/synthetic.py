@@ -17,7 +17,7 @@ from typing import TYPE_CHECKING, NamedTuple
 
 from qiskit.circuit import Gate, ParameterExpression, QuantumCircuit
 
-from .targets.gatesets._gates import gate_alias
+from .targets.gatesets._gates import GateAlias
 
 if TYPE_CHECKING:
     from qiskit.circuit import Instruction
@@ -48,7 +48,7 @@ def _placements(target: Target) -> dict[tuple[int, ...], list[Instruction]]:
                 continue
         # MQT Core generates distinct target keys for fixed angles of the same native gate.
         if gate.name != name and name not in getattr(target, "variant_keys", ()):
-            gate = gate_alias(name, gate)
+            gate = GateAlias(name, gate)
         locations = target[name]
         for sites in permutations(range(target.num_qubits), gate.num_qubits) if None in locations else locations:
             placements.setdefault(sites, []).append(gate)
