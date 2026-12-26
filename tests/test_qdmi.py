@@ -71,6 +71,7 @@ def _device(monkeypatch: pytest.MonkeyPatch, *operations: CompilerTarget.Operati
         2,
         connectivity=CompilerTarget.Connectivity.all_to_all(),
         native_operations=CompilerTarget.NativeOperations(operations),
+        dt=1e-9,
     )
     monkeypatch.setattr(CompilerTarget, "from_device", Mock(return_value=snapshot))
     device = Mock(spec=Device, id="custom")
@@ -104,6 +105,7 @@ def test_iqm_cz(monkeypatch: pytest.MonkeyPatch) -> None:
     )
     assert set(get_target_for_qdmi(device)["cz"]) == {(1, 0)}
     target = get_target_for_qdmi(device, provider="iqm")
+    assert target.dt == pytest.approx(1e-9)
     assert set(target["cz"]) == {(1, 0), (0, 1)}
     assert target["cz"][0, 1].error == pytest.approx(0.02)
     assert "mcx" in target.operation_names
@@ -151,6 +153,7 @@ def test_partial_virtual_rz(monkeypatch: pytest.MonkeyPatch, *, mirror: bool) ->
         operation("measure", 1, 0),
     )
     target = get_target_for_qdmi(device, provider="braket")
+    assert target.dt == pytest.approx(1e-9)
     assert set(target["rz"]) == {(1,)}
     assert target["rz"][1,].duration == target["rz"][1,].error == 0
     result = get_benchmark("qft", BenchmarkLevel.MAPPED, 2, target=target, opt_level=0, generate_mirror_circuit=mirror)

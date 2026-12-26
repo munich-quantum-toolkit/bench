@@ -14,10 +14,11 @@ from math import isclose
 from typing import TYPE_CHECKING
 
 from qiskit.circuit.library import RXGate
+from qiskit.transpiler import Target
+from qiskit.transpiler.passes import GatesInBasis
 
 if TYPE_CHECKING:
     from qiskit.circuit import Instruction, QuantumCircuit
-    from qiskit.transpiler import Target
 
 
 def _reported_rx(operation: Instruction, target: Target, qargs: tuple[int, ...] | None) -> RXGate | None:
@@ -42,6 +43,14 @@ def validate_target(
     circuit: QuantumCircuit, target: Target, *, mapped: bool, compiler: str, sites: tuple[int, ...] | None = None
 ) -> None:
     """Check support and restore native gates and their exact angles, including inside control flow."""
+    # Building a DAG costs more than checking a few gates on many idle wires.
+    # Target subclasses can also require variant keys or custom checks.
+    if mapped and sites is None and type(target) is Target and len(circuit) > circuit.num_qubits:
+        check = GatesInBasis(target=target)
+        check.run(circuit.to_dag(copy_operations=False))
+        if check.property_set["all_gates_in_basis"]:
+            return
+
     physical = dict(zip(circuit.qubits, range(circuit.num_qubits) if sites is None else sites, strict=True))
     variants = getattr(target, "variant_keys", ())
     for index, item in enumerate(circuit.data):
