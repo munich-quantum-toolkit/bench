@@ -292,9 +292,10 @@ that the driver omits, the original device target can reject that gate during
 export.
 
 Other local MQT Core models include `mqt.sc.ibm.heron`, `mqt.sc.ibm.nighthawk`,
-`mqt.sc.iqm.garnet` and `mqt.sc.iqm.emerald`. Use `compiler="qiskit"` for
-targets from `mqt.core.ddsim.open_device()`. MQT Core cannot yet reimport all of
-DDSIM's controlled gates from a Qiskit target.
+`mqt.sc.iqm.garnet` and `mqt.sc.iqm.emerald`. With MQT Core 4.3.0, use
+`compiler="qiskit"` for devices from `mqt.core.ddsim.open_device()`.
+[MQT Core #4049](https://github.com/munich-quantum-toolkit/core/pull/4049)
+adds support for importing DDSIM’s controlled gates with `compiler="mqt"`.
 
 For a local [IBM QDMI mock], install `ibm-qdmi[mock]==1.1.1` and translate its
 connection options to the MQT Core session parameters.

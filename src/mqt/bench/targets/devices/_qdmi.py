@@ -30,43 +30,25 @@ _BRAKET = {"amazon.braket.default", "amazon.braket.aqt.ibex-q1", *_FORTE}
 _RIGETTI = {"amazon.braket.rigetti.ankaa-3", "amazon.braket.rigetti.cepheus-1-108q"}
 
 
-def _native_target(target: Target, *, symmetric_cz: bool, virtual_rz: bool) -> Target:
-    """Apply provider conventions while preserving MQT Core's fixed-angle keys."""
+def _with_placements(
+    target: Target, name: str, placements: dict[tuple[int, ...], InstructionProperties | None]
+) -> Target:
+    """Qiskit requires a new target to change the sites of an existing instruction."""
     result = type(target)(
-        description=target.description, num_qubits=target.num_qubits, qubit_properties=target.qubit_properties
+        description=target.description,
+        num_qubits=target.num_qubits,
+        qubit_properties=target.qubit_properties,
+        dt=target.dt,
     )
     if hasattr(target, "variant_keys"):
         result.variant_keys = target.variant_keys
-    for name in target.operation_names:
-        gate = target.operation_from_name(name)
+    for key in target.operation_names:
+        gate = target.operation_from_name(key)
         if isinstance(gate, type):
-            result.add_instruction(gate, name=name)
+            result.add_instruction(gate, name=key)
             continue
-        properties = target[name]
-        if name == "cz" and symmetric_cz and None not in properties:
-            # Direct IQM reports each symmetric link once. Keep both calibrations if supplied.
-            properties = dict(properties)
-            for pair, calibration in target[name].items():
-                if pair[::-1] not in properties:
-                    properties[pair[::-1]] = copy(calibration)
-        elif name == "rz" and virtual_rz:
-            continue
-        bounds = [RZZ_INTERVAL] if target.gate_has_angle_bounds(name) else None
-        result.add_instruction(gate, properties, name=name, angle_bounds=bounds)
-
-    if virtual_rz:
-        # IBEX reports RZ, while Forte can omit this virtual instruction.
-        rz = target.get("rz", {None: None})
-        if None in rz:
-            rz = {(i,): copy(rz.get((i,), rz[None])) for i in range(target.num_qubits)}
-        placements = {
-            site: props
-            if props is not None and (props.duration is not None or props.error is not None)
-            else InstructionProperties(duration=0, error=0)
-            for site, props in rz.items()
-        }
-        gate = target.operation_from_name("rz") if "rz" in target.operation_names else target_instruction("rz", {})
-        result.add_instruction(gate, placements)
+        bounds = [RZZ_INTERVAL] if target.gate_has_angle_bounds(key) else None
+        result.add_instruction(gate, placements if key == name else target[key], name=key, angle_bounds=bounds)
     return result
 
 
@@ -93,17 +75,18 @@ def get_target_for_qdmi(device: Device, *, provider: Literal["iqm", "braket"] | 
         raise ValueError(msg)
 
     target = snapshot.to_qiskit()
-    target.description = device.id
-    names = set(target.operation_names)
+    device_id = device.id
+    target.description = device_id
+    names = target.operation_names
     if not names or names & {"prx_12", "measure_012", "move"}:
         msg = "MQT Bench requires a qubit gate set without resonators or higher energy levels."
         raise ValueError(msg)
-    iqm = provider == "iqm" or (provider is None and device.id in _IQM)
-    braket = provider == "braket" or (provider is None and device.id in _BRAKET)
+    iqm = provider == "iqm" or (provider is None and device_id in _IQM)
+    braket = provider == "braket" or (provider is None and device_id in _BRAKET)
     forte = braket and {"gpi", "gpi2", "rzz"} <= names
     virtual_rz = forte or (braket and {"r", "rxx", "rz"} <= names)
-    fractional_ibm = device.id in {"ibm.default", "ibm.aachen", "ibm.berlin"} and "rzz" in names
-    if target.has_angle_bounds() or forte or device.id in _FORTE or fractional_ibm:
+    fractional_ibm = device_id in {"ibm.default", "ibm.aachen", "ibm.berlin"} and "rzz" in names
+    if target.has_angle_bounds() or forte or device_id in _FORTE or fractional_ibm:
         # A driver can report the same interval separately for each coupling.
         domains = {
             (op.canonical_name, tuple(op.parameter_bounds))
@@ -129,9 +112,31 @@ def get_target_for_qdmi(device: Device, *, provider: Literal["iqm", "braket"] | 
         if any(not isinstance(param, Parameter) for param in gate.params):
             msg = f"Unsupported fixed parameters for {gate.name!r}."
             raise ValueError(msg)
-    if device.id in _RIGETTI and not fixed_rx:
+    if device_id in _RIGETTI and not fixed_rx:
         msg = "Rigetti requires a QDMI driver that reports the fixed RX angles."
         raise ValueError(msg)
-    if virtual_rz or (iqm and "cz" in names):
-        return _native_target(target, symmetric_cz=iqm, virtual_rz=virtual_rz)
+    if iqm and "cz" in names and None not in target["cz"]:
+        properties = dict(target["cz"])
+        for pair, calibration in target["cz"].items():
+            if pair[::-1] not in properties:
+                properties[pair[::-1]] = copy(calibration)
+        if len(properties) != len(target["cz"]):
+            return _with_placements(target, "cz", properties)
+    if virtual_rz:
+        # IBEX reports RZ, while Forte can omit this virtual instruction.
+        if "rz" not in names:
+            target.add_instruction(
+                target_instruction("rz", {}), {(i,): InstructionProperties(0, 0) for i in range(target.num_qubits)}
+            )
+            return target
+        rz = target["rz"]
+        if None in rz:
+            rz = {(i,): copy(rz.get((i,), rz[None])) for i in range(target.num_qubits)}
+        placements = {
+            site: props
+            if props is not None and (props.duration is not None or props.error is not None)
+            else InstructionProperties(duration=0, error=0)
+            for site, props in rz.items()
+        }
+        return _with_placements(target, "rz", placements)
     return target
