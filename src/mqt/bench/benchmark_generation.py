@@ -21,7 +21,7 @@ from qiskit import generate_preset_pass_manager
 from qiskit.circuit import CircuitError, ClassicalRegister, Gate, QuantumCircuit, SessionEquivalenceLibrary
 from qiskit.compiler import transpile
 from qiskit.transpiler import Layout, StagedPassManager, Target
-from qiskit.transpiler.passes import BarrierBeforeFinalMeasurements, OptimizeCliffordT
+from qiskit.transpiler.passes import OptimizeCliffordT
 from qiskit.version import __version__ as __qiskit_version__
 
 from .benchmarks import create_circuit
@@ -235,33 +235,6 @@ def _get_qiskit_pass_manager(
     return pm
 
 
-def _get_mqt_benchmark(
-    circuit: QuantumCircuit,
-    generation: dict,
-    target: Target | None = None,
-    *,
-    mapped: bool = False,
-    compiler_options: CompilationOptions | None = None,
-    generate_mirror_circuit: bool = False,
-) -> QuantumCircuit:
-    """Compile the circuit and its optional mirror without Qiskit transpilation."""
-    from ._mqt_compiler import compile_circuit  # ruff:ignore[import-outside-top-level]
-
-    if generate_mirror_circuit and target is not None and circuit.num_clbits:
-        # Keep phases needed by the inverse while leaving readout visible to the mapper.
-        circuit = BarrierBeforeFinalMeasurements()(circuit)
-    compiled = compile_circuit(circuit, target, mapped=mapped, options=compiler_options)
-    if generate_mirror_circuit:
-        compiled = _create_mirror_circuit(compiled)
-        if target is not None:
-            compiled = compile_circuit(compiled, target, mapped=mapped, options=compiler_options)
-    level = (
-        BenchmarkLevel.MAPPED if mapped else BenchmarkLevel.NATIVEGATES if target is not None else BenchmarkLevel.INDEP
-    )
-    _record_generation(compiled, level, generation, target=target, mirror=generate_mirror_circuit)
-    return compiled
-
-
 def get_benchmark_alg(
     benchmark: str | QuantumCircuit,
     circuit_size: int | None = None,
@@ -335,8 +308,10 @@ def get_benchmark_indep(
 
     circuit, generation = _get_circuit(benchmark, circuit_size, random_parameters, **kwargs)
     if compiler == "mqt":
-        return _get_mqt_benchmark(
-            circuit, generation, compiler_options=compiler_options, generate_mirror_circuit=generate_mirror_circuit
+        from ._mqt_compiler import compile_circuit  # ruff:ignore[import-outside-top-level]
+
+        return compile_circuit(
+            circuit, BenchmarkLevel.INDEP, generation, options=compiler_options, mirror=generate_mirror_circuit
         )
     qc_processed = transpile(circuit, optimization_level=opt_level, seed_transpiler=10, routing_method="none")
     _update_qiskit_provenance(qc_processed)
@@ -380,12 +355,15 @@ def get_benchmark_native_gates(
     circuit, generation = _get_circuit(benchmark, circuit_size, random_parameters, **kwargs)
 
     if compiler == "mqt":
-        return _get_mqt_benchmark(
+        from ._mqt_compiler import compile_circuit  # ruff:ignore[import-outside-top-level]
+
+        return compile_circuit(
             circuit,
+            BenchmarkLevel.NATIVEGATES,
             generation,
             target,
-            compiler_options=compiler_options,
-            generate_mirror_circuit=generate_mirror_circuit,
+            options=compiler_options,
+            mirror=generate_mirror_circuit,
         )
     if {"h", "t"} <= target.operation_names <= get_target_for_gateset("clifford+t", circuit.num_qubits).operation_names:
         from qiskit.transpiler import PassManager, TransformationPass  # ruff:ignore[import-outside-top-level]
@@ -477,13 +455,10 @@ def get_benchmark_mapped(
 
     circuit, generation = _get_circuit(benchmark, circuit_size, random_parameters, **kwargs)
     if compiler == "mqt":
-        return _get_mqt_benchmark(
-            circuit,
-            generation,
-            target,
-            mapped=True,
-            compiler_options=compiler_options,
-            generate_mirror_circuit=generate_mirror_circuit,
+        from ._mqt_compiler import compile_circuit  # ruff:ignore[import-outside-top-level]
+
+        return compile_circuit(
+            circuit, BenchmarkLevel.MAPPED, generation, target, options=compiler_options, mirror=generate_mirror_circuit
         )
 
     pm = _get_qiskit_pass_manager(target, opt_level)

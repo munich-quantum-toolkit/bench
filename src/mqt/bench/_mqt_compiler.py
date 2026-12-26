@@ -15,6 +15,9 @@ from typing import TYPE_CHECKING
 
 import mqt.core.mlir as core
 from qiskit.circuit import ControlFlowOp
+from qiskit.transpiler.passes import BarrierBeforeFinalMeasurements
+
+from .benchmark_generation import BenchmarkLevel, _create_mirror_circuit, _record_generation
 
 if TYPE_CHECKING:
     from qiskit.circuit import QuantumCircuit
@@ -79,30 +82,42 @@ def _validate_target(circuit: QuantumCircuit, target: Target, *, mapped: bool, s
 
 def compile_circuit(
     circuit: QuantumCircuit,
+    level: BenchmarkLevel,
+    generation: dict,
     target: Target | None = None,
     *,
-    mapped: bool = False,
-    options: core.CompilationOptions | None = None,
+    options: core.CompilationOptions | None,
+    mirror: bool,
 ) -> QuantumCircuit:
-    """Compile through Core and return a Qiskit circuit with compiler provenance.
-
-    Args:
-        circuit: Circuit to compile. Core does not modify it.
-        target: Optional Qiskit gate set or device target.
-        mapped: Whether to enforce physical connectivity and operation placements.
-        options: Core compiler controls. Defaults to seed 10 and eight mapping trials.
-
-    Returns:
-        A Qiskit circuit. Mapped circuits use physical wires without layout metadata.
-    """
+    """Compile the circuit and its optional mirror through Core and record provenance."""
+    mapped = level is BenchmarkLevel.MAPPED
     if options is None:
         options = make_compilation_options()
     environment = _target_environment(target, circuit.num_qubits, mapped=mapped) if target is not None else None
-    result = core.compile_program(
-        circuit, target=environment, options=options, ignore_input_layout=True, include_output_layout=not mapped
-    )
-    if target is not None:
-        _validate_target(result, target, mapped=mapped)
+
+    def run(source: QuantumCircuit) -> QuantumCircuit:
+        compiled = core.compile_program(
+            source, target=environment, options=options, ignore_input_layout=True, include_output_layout=not mapped
+        )
+        if target is not None:
+            _validate_target(compiled, target, mapped=mapped)
+        return compiled
+
+    if mirror and target is not None and circuit.num_clbits:
+        # Keep phases needed by the inverse while leaving readout visible to the mapper.
+        circuit = BarrierBeforeFinalMeasurements()(circuit)
+    result = run(circuit)
+    if mirror:
+        result = _create_mirror_circuit(result)
+        if target is not None:
+            # Keep the physical layout if the inverse already uses native gates.
+            if options.verify or target.has_angle_bounds():
+                result = run(result)
+            else:
+                try:
+                    _validate_target(result, target, mapped=mapped)
+                except ValueError:
+                    result = run(result)
     result.metadata["mqt_bench_compiler"] = {
         "name": "mqt",
         "version": _CORE_VERSION,
@@ -121,4 +136,5 @@ def compile_circuit(
             },
         },
     }
+    _record_generation(result, level, generation, target=target, mirror=mirror)
     return result
