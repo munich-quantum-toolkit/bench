@@ -299,6 +299,7 @@ def test_mirror_with_unused_classical_registers() -> None:
     """Keep unused registers and measure only active qubits into a new register."""
     circuit = QuantumCircuit(QuantumRegister(2, "meas__"))
     circuit.add_register(ClassicalRegister(2, "meas"), ClassicalRegister(1, "meas_"))
+    circuit.barrier()
     circuit.h(1)
     mirror = get_benchmark_alg(circuit, generate_mirror_circuit=True)
     assert mirror.cregs[:-1] == circuit.cregs

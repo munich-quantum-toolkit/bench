@@ -20,8 +20,14 @@ import numpy as np
 from qiskit import generate_preset_pass_manager
 from qiskit.circuit import CircuitError, ClassicalRegister, Gate, Measure, QuantumCircuit, SessionEquivalenceLibrary
 from qiskit.compiler import transpile
+from qiskit.converters import dag_to_circuit
 from qiskit.transpiler import Layout, Target, TranspilerError
-from qiskit.transpiler.passes import BarrierBeforeFinalMeasurements, BasisTranslator, OptimizeCliffordT
+from qiskit.transpiler.passes import (
+    BarrierBeforeFinalMeasurements,
+    BasisTranslator,
+    OptimizeCliffordT,
+    RemoveFinalMeasurements,
+)
 from qiskit.version import __version__ as __qiskit_version__
 
 from .benchmarks import create_circuit
@@ -160,8 +166,19 @@ def _create_mirror_circuit(
     Raises:
         ValueError: If the circuit cannot be inverted or the device cannot measure an active qubit.
     """
+    layout = deepcopy(target_qc.layout)
+    dag = RemoveFinalMeasurements().run(target_qc.to_dag(copy_operations=False))
+    idle = set(dag.idle_wires(ignore=["barrier"]))
+    active_qubits = [i for i, qubit in enumerate(dag.qubits) if qubit not in idle]
+    readout = None
+    if active_qubits:
+        name = "meas"
+        while name in dag.cregs or name in dag.qregs:
+            name += "_"
+        readout = ClassicalRegister(len(active_qubits), name)
+        dag.add_creg(readout)
+    target_qc = dag_to_circuit(dag, copy_operations=False)
     try:
-        target_qc.remove_final_measurements(inplace=True)
         qc_inv = target_qc.inverse()
     except CircuitError as exc:
         msg = (
@@ -171,36 +188,25 @@ def _create_mirror_circuit(
         )
         raise ValueError(msg) from exc
 
-    # Keep optimization from cancelling both halves of the mirror.
-    dag = target_qc.to_dag()
-    idle_qubits = set(dag.idle_wires(ignore=["barrier"]))
-    active_qubits = [index for index, qubit in enumerate(target_qc.qubits) if qubit not in idle_qubits]
     if target is not None:
         for site in active_qubits:
             if not target.instruction_supported("measure", (site,)):
                 msg = f"Cannot mirror this circuit: the target cannot measure qubit {site}."
                 raise ValueError(msg)
+    # Keep optimization from cancelling both halves of the mirror.
     if active_qubits:
         target_qc.barrier(active_qubits)
 
     if pass_manager is not None:
         qc_inv = pass_manager.run(qc_inv)
     target_qc.compose(qc_inv, inplace=True)
-    if active_qubits:
+    if readout is not None:
         target_qc.barrier(active_qubits)
-        name = "meas"
-        existing_names = {register.name for register in (*target_qc.qregs, *target_qc.cregs)}
-        while name in existing_names:
-            name += "_"
-        new_creg = ClassicalRegister(len(active_qubits), name)
-        target_qc.add_register(new_creg)
-        target_qc.measure(active_qubits, new_creg)
+        target_qc.measure(active_qubits, readout)
 
     target_qc.name = f"{target_qc.name}_mirror"
 
-    if target_qc.layout is not None:
-        # Qiskit circuit copies can share the layout. Detach it before resetting routing.
-        layout = deepcopy(target_qc.layout)
+    if layout is not None:
         layout.final_layout = Layout.generate_trivial_layout(*target_qc.qregs)
         target_qc._layout = layout  # ruff:ignore[private-member-access]
 
