@@ -144,6 +144,7 @@ def test_iqm_refresh(capture: _Capture) -> None:
     assert {"if_else", "store"} <= set(target.operation_names)
     assert target["cz"][0, 1].duration == baseline["cz"][0, 1].duration
     assert target["cz"][0, 1].error == pytest.approx(0.01)
+    assert target["cz"][0, 1] is not target["cz"][1, 0]
     circuit, layout = generate_routing_benchmark(baseline, 10, seed=42)
     assert circuit.count_ops()["cz"] == 60
     assert generate_routing_benchmark(target, 10, seed=42) == (circuit, layout)

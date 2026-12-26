@@ -120,7 +120,7 @@ def _properties(
             duration = defaults.duration
         if error is None:
             error = defaults.error
-    return InstructionProperties(duration=duration, error=error)
+    return InstructionProperties(duration, error)
 
 
 def _valid_sites(sites: tuple[int, ...], width: int, num_qubits: int) -> bool:
@@ -148,7 +148,13 @@ def _uniform_sites(data: Snapshot, width: int) -> Iterable[tuple[int, ...]]:
 
 def add_reverse_cz(properties: dict[tuple[int, ...], _Property]) -> None:
     """Mirror IQM CZ links without sharing calibration or replacing a reported direction."""
-    properties.update({pair[::-1]: copy(value) for pair, value in properties.items() if pair[::-1] not in properties})
+    properties.update({
+        pair[::-1]: InstructionProperties(value.duration, value.error)
+        if type(value) is InstructionProperties
+        else copy(value)
+        for pair, value in properties.items()
+        if pair[::-1] not in properties
+    })
 
 
 def _instruction_properties(
@@ -157,7 +163,7 @@ def _instruction_properties(
     defaults = _properties(op, tick, estimate)
     if "placements" not in op:
         duration, error = defaults.duration, defaults.error
-        return {sites: InstructionProperties(duration=duration, error=error) for sites in _uniform_sites(data, width)}
+        return {sites: InstructionProperties(duration, error) for sites in _uniform_sites(data, width)}
 
     result = {}
     for placement in op["placements"]:
