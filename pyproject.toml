@@ -102,6 +102,10 @@ docs = [
   "sphinxcontrib-bibtex>=2.7",
   "sphinxext-opengraph>=0.13",
 ]
+snapshots = [
+  "amazon-braket-qdmi==1.4.3",
+  "iqm-qdmi==1.6.1",
+]
 
 
 [tool.uv]

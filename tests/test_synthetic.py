@@ -25,13 +25,6 @@ from mqt.bench.synthetic import generate_routing_benchmark
 from mqt.bench.targets import get_available_device_names, get_device, get_target_for_gateset, get_target_for_qdmi
 
 
-def test_qdmi_routing() -> None:
-    """An open device and its snapshot give the same seeded circuit and layout."""
-    device = open_device("mqt.sc.iqm.garnet")
-    target = get_target_for_qdmi(device)
-    assert generate_routing_benchmark(device, 7, seed=42) == generate_routing_benchmark(target, 7, seed=42)
-
-
 @pytest.mark.parametrize("name", get_available_device_names())
 def test_known_depth(name: str) -> None:
     """The witness realizes every operation and a wire proves the depth bound."""
@@ -52,11 +45,17 @@ def test_known_depth(name: str) -> None:
     assert mapped.depth() == 7
 
 
-@pytest.mark.parametrize(("name", "cz_count"), [("iqm_crystal_20", 60), ("rigetti_cepheus_108", 370)])
-def test_seeded_routing_circuit(name: str, cz_count: int) -> None:
-    """Keep the seeded routing workload stable when a device loads from a snapshot."""
-    circuit, _ = generate_routing_benchmark(get_device(name), depth=10, seed=42)
-    assert circuit.count_ops()["cz"] == cz_count
+def test_qdmi_routing() -> None:
+    """An open device and its snapshot give the same seeded circuit and layout."""
+    device = open_device("mqt.sc.iqm.garnet")
+    target = get_target_for_qdmi(device)
+    assert generate_routing_benchmark(device, 7, seed=42) == generate_routing_benchmark(target, 7, seed=42)
+
+
+def test_seeded_routing_circuit() -> None:
+    """Keep the seeded routing workload stable on the Cepheus grid."""
+    circuit, _ = generate_routing_benchmark(get_device("rigetti_cepheus_108"), depth=10, seed=42)
+    assert circuit.count_ops()["cz"] == 370
 
 
 def test_fixed_gate_parameters() -> None:

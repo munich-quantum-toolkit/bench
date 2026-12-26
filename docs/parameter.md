@@ -227,6 +227,17 @@ models use Qiskit's `GenericBackendV2` with a fixed seed for synthetic
 calibration. Fractional Heron shares Heron's connectivity and adds RX and RZZ
 gates.
 
+When an offline model includes a provider report, MQT Bench uses each gate's
+duration and error for the selected qubits. For missing values it tries the
+provider's device-wide values for that gate, then the catalog estimates. Unknown
+values remain `None`.
+
+Forte and Forte Enterprise share a gate set. The catalog limits RZZ angles to
+`[0, pi/2]` only for Forte Enterprise. A Braket report applies that limit to
+Forte as well. Check `target.gate_has_angle_bounds("rzz")` when comparing
+results across releases. Folding angles into this interval can add single-qubit
+gates.
+
 | Device                     | Architecture                  |
 | -------------------------- | ----------------------------- |
 | `aqt_ibex_12`              | IBEX Q1, all-to-all           |
