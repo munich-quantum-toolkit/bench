@@ -55,12 +55,17 @@ FIXED_RX = {"rxpi": pi, "rxpidg": -pi, "rxpi2": pi / 2, "rxpi2dg": -pi / 2}
 _NATIVE_R = {"gpi": (pi, pi / 2), "gpi2": (pi / 2, 0.0)}
 
 
-def gate_alias(name: str, gate: Gate) -> Gate:
-    """Wrap a standard gate so Qiskit preserves the target's name through QPY."""
-    alias = Gate(name, gate.num_qubits, gate.params)
-    alias.definition = QuantumCircuit(gate.num_qubits)
-    alias.definition.append(gate, range(gate.num_qubits))
-    return alias
+class GateAlias(Gate):
+    """Preserve a target key through QPY and build its definition only on demand."""
+
+    def __init__(self, name: str, gate: Gate) -> None:
+        """Wrap a native gate under the target's name."""
+        super().__init__(name, gate.num_qubits, gate.params)
+        self._gate = gate.copy()
+
+    def _define(self) -> None:
+        self.definition = QuantumCircuit(self.num_qubits)
+        self.definition.append(self._gate.copy(), range(self.num_qubits))
 
 
 def fixed_rx_angle(angle: float) -> float | None:

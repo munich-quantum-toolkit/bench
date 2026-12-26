@@ -13,7 +13,6 @@ from __future__ import annotations
 from math import isclose
 from typing import TYPE_CHECKING
 
-from qiskit.circuit import ControlFlowOp
 from qiskit.circuit.library import RXGate
 
 if TYPE_CHECKING:
@@ -23,7 +22,7 @@ if TYPE_CHECKING:
 
 def _reported_rx(operation: Instruction, target: Target, qargs: tuple[int, ...] | None) -> RXGate | None:
     """Recover the driver's exact fixed angle when a compiler emits the ideal rotation."""
-    if not isinstance(operation, RXGate) or operation.name != "rx" or operation.is_parameterized():
+    if not isinstance(operation, RXGate) or operation.is_parameterized():
         return None
     for key in ("rx", *getattr(target, "variant_keys", ())):
         if key not in target.operation_names:
@@ -43,32 +42,34 @@ def validate_target(
     circuit: QuantumCircuit, target: Target, *, mapped: bool, compiler: str, sites: tuple[int, ...] | None = None
 ) -> None:
     """Check support and restore native gates and their exact angles, including inside control flow."""
-    sites = tuple(range(circuit.num_qubits)) if sites is None else sites
+    physical = dict(zip(circuit.qubits, range(circuit.num_qubits) if sites is None else sites, strict=True))
     variants = getattr(target, "variant_keys", ())
     for index, item in enumerate(circuit.data):
-        operation = item.operation
-        if operation.name in {"barrier", "store", "break_loop", "continue_loop"}:
+        name = item.name
+        if name in {"barrier", "store", "break_loop", "continue_loop"}:
             continue
-        qubits = tuple(sites[circuit.find_bit(qubit).index] for qubit in item.qubits)
+        qubits = tuple(physical[qubit] for qubit in item.qubits)
         qargs = qubits if mapped else None
-        parameters = None if isinstance(operation, ControlFlowOp) else operation.params
-        if target.instruction_supported(operation.name, qargs, parameters=parameters):
+        control_flow = item.is_control_flow()
+        parameters = None if control_flow else item.params
+        if target.instruction_supported(name, qargs, parameters=parameters):
             # Only the target needs the generated key. The device expects the original gate.
-            if operation.name in variants:
-                gate = target.operation_from_name(operation.name)
+            if name in variants:
+                gate = target.operation_from_name(name)
                 if gate.params == parameters:
                     circuit.data[index] = item.replace(operation=gate.copy())
         elif not any(
-            target.operation_from_name(key).name == operation.name
+            target.operation_from_name(key).name == name
             and target.instruction_supported(key, qargs, parameters=parameters)
             for key in variants
         ):
-            if (rx := _reported_rx(operation, target, qargs)) is not None:
+            if name == "rx" and (rx := _reported_rx(item.operation, target, qargs)) is not None:
                 circuit.data[index] = item.replace(operation=rx)
                 continue
-            msg = f"{compiler} emitted instruction '{operation.name}' outside the requested target on qubits {qubits}."
+            msg = f"{compiler} emitted instruction '{name}' outside the requested target on qubits {qubits}."
             raise ValueError(msg)
-        if isinstance(operation, ControlFlowOp):
+        if control_flow:
+            operation = item.operation
             blocks = operation.blocks
             for block in blocks:
                 validate_target(block, target, mapped=mapped, compiler=compiler, sites=qubits)

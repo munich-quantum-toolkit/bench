@@ -14,7 +14,6 @@ import json
 import warnings
 from copy import deepcopy
 from enum import Enum, auto
-from importlib.metadata import version
 from typing import TYPE_CHECKING, Literal, Unpack, assert_never
 
 import numpy as np
@@ -23,11 +22,12 @@ from qiskit.circuit import CircuitError, ClassicalRegister, Gate, Measure, Quant
 from qiskit.compiler import transpile
 from qiskit.transpiler import Layout, Target, TranspilerError
 from qiskit.transpiler.passes import BarrierBeforeFinalMeasurements, BasisTranslator, OptimizeCliffordT
+from qiskit.version import __version__ as __qiskit_version__
 
 from .benchmarks import create_circuit
 from .error_correction import get_available_encoding_names, get_transpiler
-from .targets import get_target_for_qdmi
 from .targets._validation import validate_target
+from .targets.devices._qdmi import as_qiskit_target
 from .targets.gatesets import configure_fractional_angles, get_target_for_gateset
 from .targets.gatesets._compilation import prepare_target
 
@@ -233,7 +233,7 @@ def _validate_compiler(compiler: str, opt_level: int, compiler_options: Compilat
 def _update_qiskit_provenance(circuit: QuantumCircuit) -> None:
     """Replace an earlier compiler record when Qiskit recompiles the circuit."""
     if "mqt_bench_compiler" in circuit.metadata:
-        circuit.metadata = circuit.metadata | {"mqt_bench_compiler": {"name": "qiskit", "version": version("qiskit")}}
+        circuit.metadata = circuit.metadata | {"mqt_bench_compiler": {"name": "qiskit", "version": __qiskit_version__}}
 
 
 def _layout_properties(circuit: QuantumCircuit) -> dict[str, object]:
@@ -296,30 +296,6 @@ def _compile_qiskit(
             result = translate(result, property_set=_layout_properties(result))
             validate_target(result, target, mapped=True, compiler="Qiskit")
     return result
-
-
-def _get_mqt_benchmark(
-    circuit: QuantumCircuit,
-    generation: dict,
-    target: Target | None = None,
-    *,
-    mapped: bool = False,
-    compiler_options: CompilationOptions | None = None,
-    generate_mirror_circuit: bool = False,
-) -> QuantumCircuit:
-    """Compile the circuit and its optional mirror without Qiskit transpilation."""
-    from ._mqt_compiler import compile_circuit  # ruff:ignore[import-outside-top-level]
-
-    compiled = compile_circuit(circuit, target, mapped=mapped, options=compiler_options)
-    if generate_mirror_circuit:
-        compiled = _create_mirror_circuit(compiled)
-        if target is not None:
-            compiled = compile_circuit(compiled, target, mapped=mapped, options=compiler_options)
-    level = (
-        BenchmarkLevel.MAPPED if mapped else BenchmarkLevel.NATIVEGATES if target is not None else BenchmarkLevel.INDEP
-    )
-    _record_generation(compiled, level, generation, target=target, mirror=generate_mirror_circuit)
-    return compiled
 
 
 def get_benchmark_alg(
@@ -397,8 +373,10 @@ def get_benchmark_indep(
         benchmark, circuit_size, random_parameters, generate_mirror_circuit=generate_mirror_circuit, **kwargs
     )
     if compiler == "mqt":
-        return _get_mqt_benchmark(
-            circuit, generation, compiler_options=compiler_options, generate_mirror_circuit=generate_mirror_circuit
+        from ._mqt_compiler import compile_circuit  # ruff:ignore[import-outside-top-level]
+
+        return compile_circuit(
+            circuit, BenchmarkLevel.INDEP, generation, options=compiler_options, mirror=generate_mirror_circuit
         )
     qc_processed = transpile(circuit, optimization_level=opt_level, seed_transpiler=10, routing_method="none")
     _update_qiskit_provenance(qc_processed)
@@ -408,11 +386,6 @@ def get_benchmark_indep(
     if generate_mirror_circuit:
         return _create_mirror_circuit(qc_processed)
     return qc_processed
-
-
-def _as_qiskit_target(target: Target | Device) -> Target:
-    """Take one hardware snapshot per compilation with an open QDMI device."""
-    return target if isinstance(target, Target) else get_target_for_qdmi(target)
 
 
 def get_benchmark_native_gates(
@@ -447,19 +420,22 @@ def get_benchmark_native_gates(
     circuit, generation = _get_circuit(
         benchmark, circuit_size, random_parameters, generate_mirror_circuit=generate_mirror_circuit, **kwargs
     )
-    target = _as_qiskit_target(target)
+    target = as_qiskit_target(target)
     if generate_mirror_circuit and "measure" not in target.operation_names:
         # A native mirror adds logical readout even for a gate-only target.
         target = deepcopy(target)
         target.add_instruction(Measure())
 
     if compiler == "mqt":
-        return _get_mqt_benchmark(
+        from ._mqt_compiler import compile_circuit  # ruff:ignore[import-outside-top-level]
+
+        return compile_circuit(
             circuit,
+            BenchmarkLevel.NATIVEGATES,
             generation,
             target,
-            compiler_options=compiler_options,
-            generate_mirror_circuit=generate_mirror_circuit,
+            options=compiler_options,
+            mirror=generate_mirror_circuit,
         )
     if {"h", "t"} <= target.operation_names <= get_target_for_gateset("clifford+t", circuit.num_qubits).operation_names:
         from qiskit.transpiler import PassManager, TransformationPass  # ruff:ignore[import-outside-top-level]
@@ -550,15 +526,12 @@ def get_benchmark_mapped(
     circuit, generation = _get_circuit(
         benchmark, circuit_size, random_parameters, generate_mirror_circuit=generate_mirror_circuit, **kwargs
     )
-    target = _as_qiskit_target(target)
+    target = as_qiskit_target(target)
     if compiler == "mqt":
-        return _get_mqt_benchmark(
-            circuit,
-            generation,
-            target,
-            mapped=True,
-            compiler_options=compiler_options,
-            generate_mirror_circuit=generate_mirror_circuit,
+        from ._mqt_compiler import compile_circuit  # ruff:ignore[import-outside-top-level]
+
+        return compile_circuit(
+            circuit, BenchmarkLevel.MAPPED, generation, target, options=compiler_options, mirror=generate_mirror_circuit
         )
 
     mapped_circuit = _compile_qiskit(circuit, target, opt_level, mapped=True, mirror=generate_mirror_circuit)

@@ -21,7 +21,7 @@ from qiskit.circuit.library import RXGate, RZZGate, SXdgGate, SXGate, XGate
 from qiskit.transpiler import InstructionProperties, PassManager, Target
 from qiskit.transpiler.passes import BasisTranslator, WrapAngles
 
-from ._gates import FIXED_RX, GPI2Gate, GPIGate, fixed_rx_angle, gate_alias, matches_gpi
+from ._gates import FIXED_RX, GateAlias, GPI2Gate, GPIGate, fixed_rx_angle, matches_gpi
 
 if TYPE_CHECKING:
     from qiskit.dagcircuit import DAGCircuit
@@ -69,7 +69,7 @@ def _gate_equivalence(target: Target, name: str) -> tuple[Gate, Gate, float] | N
     if angle is None or (name in FIXED_RX and operation.params != [FIXED_RX[name]]):
         return None
     standard = XGate() if abs(angle) == pi else SXGate() if angle > 0 else SXdgGate()
-    gate = operation if name == "rx" else gate_alias(name, operation)
+    gate = operation if name == "rx" else GateAlias(name, operation)
     return standard, gate, angle / 2
 
 

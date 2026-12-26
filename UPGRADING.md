@@ -15,6 +15,12 @@ Update any MQT Core dependency pins to 4.3 or newer. If you compile circuits
 with measurement feedback on a custom Qiskit target, register
 `qiskit.circuit.Store` when the target supports classical assignments.
 
+### QDMI devices
+
+`get_benchmark()` and `generate_routing_benchmark()` each read a fresh snapshot
+when passed an open device. To use the same calibration and placements across
+calls, pass the target returned by `get_target_for_qdmi(device)` to both.
+
 ### Python version queries
 
 This release removes the attributes for querying the version of the Python

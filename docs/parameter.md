@@ -260,7 +260,8 @@ resonator. Use IQM's transpiler to insert them before execution.
 ### QDMI devices
 
 Pass an open gate-model device directly as `target` at the native or mapped
-level. This example uses a local model from MQT Core.
+level or to `generate_routing_benchmark`. This example uses a local model from
+MQT Core.
 
 ```{code-cell} ipython3
 from mqt.bench import BenchmarkLevel, get_benchmark
@@ -274,7 +275,7 @@ print(circuit.count_ops())
 MQT Bench reads a fresh hardware snapshot for each call and submits no job. To
 reuse the same snapshot across benchmarks, call
 `mqt.bench.targets.get_target_for_qdmi(device)` once and pass the resulting
-Qiskit target to `get_benchmark`. The target includes native gate placements,
+Qiskit target to either function. The target includes native gate placements,
 available calibration and angle bounds. Control flow and execution directives
 depend on the program format and are outside this hardware snapshot.
 
