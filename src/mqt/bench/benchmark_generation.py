@@ -26,8 +26,8 @@ from qiskit.version import __version__ as __qiskit_version__
 
 from .benchmarks import create_circuit
 from .error_correction import get_available_encoding_names, get_transpiler
-from .targets import get_target_for_qdmi
 from .targets._validation import validate_target
+from .targets.devices._qdmi import as_qiskit_target
 from .targets.gatesets import configure_fractional_angles, get_target_for_gateset
 from .targets.gatesets._compilation import prepare_target
 
@@ -388,11 +388,6 @@ def get_benchmark_indep(
     return qc_processed
 
 
-def _as_qiskit_target(target: Target | Device) -> Target:
-    """Take one hardware snapshot per compilation with an open QDMI device."""
-    return target if isinstance(target, Target) else get_target_for_qdmi(target)
-
-
 def get_benchmark_native_gates(
     benchmark: str | QuantumCircuit,
     circuit_size: int | None,
@@ -425,7 +420,7 @@ def get_benchmark_native_gates(
     circuit, generation = _get_circuit(
         benchmark, circuit_size, random_parameters, generate_mirror_circuit=generate_mirror_circuit, **kwargs
     )
-    target = _as_qiskit_target(target)
+    target = as_qiskit_target(target)
     if generate_mirror_circuit and "measure" not in target.operation_names:
         # A native mirror adds logical readout even for a gate-only target.
         target = deepcopy(target)
@@ -531,7 +526,7 @@ def get_benchmark_mapped(
     circuit, generation = _get_circuit(
         benchmark, circuit_size, random_parameters, generate_mirror_circuit=generate_mirror_circuit, **kwargs
     )
-    target = _as_qiskit_target(target)
+    target = as_qiskit_target(target)
     if compiler == "mqt":
         from ._mqt_compiler import compile_circuit  # ruff:ignore[import-outside-top-level]
 

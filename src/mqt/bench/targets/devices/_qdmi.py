@@ -70,6 +70,11 @@ def _native_target(target: Target, *, symmetric_cz: bool, virtual_rz: bool) -> T
     return result
 
 
+def as_qiskit_target(target: Target | Device) -> Target:
+    """Take one hardware snapshot per call with an open QDMI device."""
+    return target if isinstance(target, Target) else get_target_for_qdmi(target)
+
+
 def get_target_for_qdmi(device: Device, *, provider: Literal["iqm", "braket"] | None = None) -> Target:
     """Build a Qiskit target from an open QDMI device without submitting a job.
 

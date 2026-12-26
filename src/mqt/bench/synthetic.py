@@ -17,9 +17,11 @@ from typing import TYPE_CHECKING, NamedTuple
 
 from qiskit.circuit import Gate, ParameterExpression, QuantumCircuit
 
+from .targets.devices._qdmi import as_qiskit_target
 from .targets.gatesets._gates import GateAlias
 
 if TYPE_CHECKING:
+    from mqt.core.qdmi import Device
     from qiskit.circuit import Instruction
     from qiskit.transpiler import Target
 
@@ -55,7 +57,7 @@ def _placements(target: Target) -> dict[tuple[int, ...], list[Instruction]]:
     return placements
 
 
-def generate_routing_benchmark(target: Target, depth: int, *, seed: int | None = 10) -> RoutingBenchmark:
+def generate_routing_benchmark(target: Target | Device, depth: int, *, seed: int | None = 10) -> RoutingBenchmark:
     """Hide a native schedule behind a random permutation of the wires.
 
     Every layer touches a common wire. Its dependency chain proves a lower
@@ -63,7 +65,7 @@ def generate_routing_benchmark(target: Target, depth: int, *, seed: int | None =
     The returned initial layout realizes that depth without swaps.
 
     Args:
-        target: Target with a known width and at least one two-qubit gate.
+        target: Qiskit target or open QDMI device with a known width and at least one two-qubit gate.
             Free gate parameters use pi/4 when the target allows it.
         depth: Positive number of parallel layers.
         seed: Seed for gate, placement and wire choices.
@@ -74,6 +76,7 @@ def generate_routing_benchmark(target: Target, depth: int, *, seed: int | None =
     if depth < 1:
         msg = "Depth must be positive."
         raise ValueError(msg)
+    target = as_qiskit_target(target)
     if target.num_qubits is None:
         msg = "The target must specify its width."
         raise ValueError(msg)

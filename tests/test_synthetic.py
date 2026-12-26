@@ -15,13 +15,21 @@ from math import pi
 import pytest
 from mqt.core import mlir as core
 from mqt.core.qdmi import ProgramFormat
+from mqt.core.qdmi.builtin_driver import open_device
 from qiskit import transpile
 from qiskit.circuit import Parameter
 from qiskit.circuit.library import CRXGate, RZZGate
 from qiskit.transpiler import Target
 
 from mqt.bench.synthetic import generate_routing_benchmark
-from mqt.bench.targets import get_available_device_names, get_device, get_target_for_gateset
+from mqt.bench.targets import get_available_device_names, get_device, get_target_for_gateset, get_target_for_qdmi
+
+
+def test_qdmi_routing() -> None:
+    """An open device and its snapshot give the same seeded circuit and layout."""
+    device = open_device("mqt.sc.iqm.garnet")
+    target = get_target_for_qdmi(device)
+    assert generate_routing_benchmark(device, 7, seed=42) == generate_routing_benchmark(target, 7, seed=42)
 
 
 @pytest.mark.parametrize("name", get_available_device_names())
