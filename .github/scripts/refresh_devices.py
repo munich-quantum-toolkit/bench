@@ -29,7 +29,6 @@ from mqt.bench.targets import get_device
 
 # The release tool shares the internal catalog format with the package.
 from mqt.bench.targets.devices._snapshot import (  # ruff:ignore[import-private-name]
-    Placement,
     load_snapshot,
     provider_snapshot,
     target_from_snapshot,
@@ -38,12 +37,12 @@ from mqt.bench.targets.gatesets._compilation import RZZ_INTERVAL  # ruff:ignore[
 from mqt.bench.targets.gatesets._gates import FIXED_RX, target_instruction  # ruff:ignore[import-private-name]
 
 if TYPE_CHECKING:
-    from typing import Literal
+    from typing import Literal, Never
 
     from mqt.core.qdmi import Device
     from qiskit.transpiler import Target
 
-    from mqt.bench.targets.devices._snapshot import Operation, Snapshot
+    from mqt.bench.targets.devices._snapshot import Operation, Placement, Snapshot
 
 _DEVICES = {
     "iqm": {
@@ -119,8 +118,8 @@ def _read_gate(
     if _bounded_rzz(op, name, free_params):
         operation["angle_bounds"] = [RZZ_INTERVAL]
     # Even globally supported gates can carry site-specific calibrations.
-    placements = [
-        Placement(sites=[s.index() for s in args], duration=op.duration(args), fidelity=op.fidelity(args))
+    placements: list[Placement] = [
+        {"sites": [s.index() for s in args], "duration": op.duration(args), "fidelity": op.fidelity(args)}
         for args in locations
     ]
     if (
@@ -136,9 +135,7 @@ def read_snapshot(device: Device, expected: Target, *, iqm: bool) -> Snapshot:
     """Record the approved provider's raw values, including missing measurements."""
     width = device.qubits_num()
     if width != expected.num_qubits:
-        msg = f"Review the width of {expected.description} before updating its snapshot."
-        _report(msg)
-        raise ValueError(msg)
+        _reject(f"Review the width of {expected.description} before updating its snapshot.")
     sites = sorted(device.sites(), key=lambda s: s.index())
     if not sites or len(sites) != width or device.zones():
         msg = "Only devices with one regular site per qubit are supported."
@@ -222,30 +219,30 @@ def _report(message: str) -> None:
         print(message)
 
 
+def _reject(message: str) -> Never:
+    """Include the reason for a rejected model in the workflow summary."""
+    _report(message)
+    raise ValueError(message)
+
+
 def _validate_refresh(model: Target, expected: Target, *, report: Snapshot | None = None) -> None:
     """Keep every registered placement, including the links that connect the full device."""
-    if not set(expected.operation_names) <= set(model.operation_names):
-        msg = f"Review the native gates for {expected.description} before updating its snapshot."
-        _report(msg)
-        raise ValueError(msg)
+    if not expected.keys() <= model.keys():
+        _reject(f"Review the native gates for {expected.description} before updating its snapshot.")
 
-    if report is None and "rzz" in expected.operation_names:
+    if report is None and "rzz" in expected:
         # The release tool accepts only one bounded RZZ domain.
         bounded = model.gate_has_angle_bounds("rzz")
         if bounded != expected.gate_has_angle_bounds("rzz"):
             if not bounded:
-                msg = f"{expected.description} lost its RZZ angle limits."
-                _report(msg)
-                raise ValueError(msg)
+                _reject(f"{expected.description} lost its RZZ angle limits.")
             _report(f"{expected.description} now restricts RZZ to [0, π/2]. Folding angles can change gate counts.")
 
     lost = set()
-    for gate in expected.operation_names:
-        before, after = expected[gate], model[gate]
+    for gate, before in expected.items():
+        after = model[gate]
         if not before.keys() <= after.keys():
-            msg = f"Missing {gate} placements on {expected.description}."
-            _report(msg)
-            raise ValueError(msg)
+            _reject(f"Missing {gate} placements on {expected.description}.")
         operation = report["operations"].get(gate) if report is not None else None
         if operation and operation.get("symmetric"):
             # A mirrored link cannot replace a distinct reading for the reverse direction.
@@ -273,19 +270,17 @@ def _validate_refresh(model: Target, expected: Target, *, report: Snapshot | Non
         if old_site.t2 is not None and (new_site is None or new_site.t2 is None):
             lost.add("T2")
     if lost:
-        msg = f"{model.description} would lose calibration data for {', '.join(sorted(lost))}."
-        _report(msg)
-        raise ValueError(msg)
+        _reject(f"{model.description} would lose calibration data for {', '.join(sorted(lost))}.")
 
 
-def capture(name: str, provider: Literal["iqm", "braket"]) -> str:
-    """Check that the refreshed model still supports the registered target."""
+def capture(name: str, provider: Literal["iqm", "braket"]) -> str | None:
+    """Validate the refreshed model and return a report only if its data changed."""
     device_id = _DEVICES[provider][name]
     iqm = provider == "iqm"
     device = open_device(device_id, token=os.environ["IQM_TOKEN"]) if iqm else open_device(device_id)
     expected = get_device(name)
     data = read_snapshot(device, expected, iqm=iqm)
-    payload = json.dumps(data, indent=2, allow_nan=False) + "\n"
+    payload = json.dumps(data, allow_nan=False) + "\n"
     for key in ("IQM_TOKEN", "AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN"):
         secret = os.environ.get(key)
         if secret and json.dumps(secret)[1:-1] in payload:
@@ -293,11 +288,16 @@ def capture(name: str, provider: Literal["iqm", "braket"]) -> str:
             raise ValueError(msg)
     model = load_snapshot(name, provider=data)
     _validate_refresh(model, expected)
+    get_benchmark("ghz", BenchmarkLevel.MAPPED, 3, target=model)
     previous = provider_snapshot(name)
     if previous is not None:
+        # Compare JSON values so angle bounds use arrays in both reports.
+        current = json.loads(payload)
+        current["source"]["captured_at"] = previous["source"].get("captured_at")
+        if current == previous:
+            return None
         # Compare raw reports because catalog estimates can hide lost measurements.
         _validate_refresh(target_from_snapshot(data), target_from_snapshot(previous), report=data)
-    get_benchmark("ghz", BenchmarkLevel.MAPPED, 3, target=model)
     return payload
 
 
@@ -312,18 +312,10 @@ def main() -> None:
     for name in _DEVICES[args.provider]:
         _report(f"Reading `{name}`.")
         try:
-            payload = capture(name, args.provider)
+            if payload := capture(name, args.provider):
+                batch[name] = payload
         except ValueError as exc:
             errors[name] = str(exc)
-            continue
-        previous = provider_snapshot(name)
-        if previous is not None:
-            # Compare JSON values so angle bounds use arrays in both reports.
-            current = json.loads(payload)
-            current["source"]["captured_at"] = previous["source"].get("captured_at")
-            if current == previous:
-                continue
-        batch[name] = payload
     if errors:
         _report(f"Validation failed for {', '.join(errors)}. No reports were written.")
         parser.error("\n".join(f"{name}: {error}" for name, error in errors.items()))

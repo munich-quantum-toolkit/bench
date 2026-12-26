@@ -98,7 +98,8 @@ def capture(monkeypatch: pytest.MonkeyPatch) -> _Capture:
     monkeypatch.setattr(refresh, "provider_snapshot", reports.get)
 
     def update(name: str, provider: str) -> dict:
-        reports[name] = json.loads(refresh.capture(name, provider))
+        if payload := refresh.capture(name, provider):
+            reports[name] = json.loads(payload)
         return reports[name]
 
     return update
