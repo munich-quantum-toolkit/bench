@@ -614,14 +614,20 @@ def test_fixed_angle_variants(level: BenchmarkLevel) -> None:
     assert Operator(result).equiv(Operator(source))
 
 
-def test_fixed_rx_gate_validation_rejects_unavailable_angle(monkeypatch: pytest.MonkeyPatch) -> None:
+@pytest.mark.parametrize("level", [BenchmarkLevel.NATIVEGATES, BenchmarkLevel.MAPPED])
+def test_fixed_rx_gate_validation_rejects_unavailable_angle(
+    monkeypatch: pytest.MonkeyPatch, level: BenchmarkLevel
+) -> None:
     """Reject exported rotations outside the requested target."""
-    target = get_target_for_gateset("rigetti", 2)
-    exported = QuantumCircuit(2)
+    target = Target(num_qubits=1)
+    target.add_instruction(RXGate(np.pi / 2))
+    target.add_instruction(RZGate(Parameter("theta")))
+    exported = QuantumCircuit(1)
+    exported.rz(0.4, 0)
     exported.rx(0.37, 0)
     monkeypatch.setattr(core, "compile_program", lambda *args, **kwargs: exported)
     with pytest.raises(ValueError, match="instruction 'rx' outside the requested target"):
-        get_benchmark_native_gates(QuantumCircuit(2), None, target, compiler="mqt")
+        get_benchmark(QuantumCircuit(1), level, target=target, compiler="mqt")
 
 
 @pytest.mark.parametrize(("ending", "idle_qubit"), [("swap", False), ("barrier", True), ("full_barrier", False)])

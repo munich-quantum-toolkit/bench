@@ -31,6 +31,8 @@ that minor releases may include breaking changes.
 
 ### Changed
 
+- ⚡ Check mapped circuits faster with Qiskit’s native gate validation ([#1216])
+  ([**@simon1hofmann**], [**@burgholzer**])
 - ⬆️ Require MQT Core 4.3 or newer. Record verification and phase preservation
   settings in compiler metadata and keep terminal phase gates in MQT Core
   mirrors ([#1243]) ([**@simon1hofmann**], [**@burgholzer**])
