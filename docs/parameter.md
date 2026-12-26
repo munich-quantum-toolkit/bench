@@ -47,12 +47,16 @@ your own Qiskit circuit.
 
 ## MQT Core compiler
 
-MQT Bench installs MQT Core from PyPI, using prebuilt wheels where available.
+MQT Bench installs MQT Core 4.3 or newer from PyPI. For circuits with only final
+measurements, pass `verify=True` to check that compilation preserves the joint
+outcome probabilities. Verification does not support resets or
+measurement-dependent control flow. MQT Core raises an error if it cannot
+establish equivalence.
 
-```python
+```{code-cell} ipython3
 from mqt.bench import BenchmarkLevel, get_benchmark
 from mqt.bench.targets import get_device
-from mqt.core.mlir import CompilationOptions, MappingOptions
+from mqt.core.mlir import CompilationOptions, MappingOptions, sample
 
 circuit = get_benchmark(
     "ghz",
@@ -60,8 +64,9 @@ circuit = get_benchmark(
     3,
     target=get_device("iqm_crystal_5"),
     compiler="mqt",
-    compiler_options=CompilationOptions(seed=17, mapping=MappingOptions(trials=8)),
+    compiler_options=CompilationOptions(seed=17, mapping=MappingOptions(trials=8), verify=True),
 )
+print(sample(circuit, shots=32, seed=10))
 ```
 
 With MQT Core, `INDEP` optimizes without a target. `NATIVEGATES` uses the
@@ -74,19 +79,30 @@ MQT Bench uses compilation seed `10` and eight mapping trials by default.
 recompilation. The benchmark `seed` controls circuit generation and parameter
 binding.
 
+If you plan to remove the final measurements and reuse the circuit, set
+`preserve_unitary=True` in `CompilationOptions`. Otherwise, target compilation
+can drop phase gates that leave measurement probabilities unchanged. MQT Bench
+protects these phases automatically when you request a mirror.
+
 ```bash
 mqt-bench --compiler mqt --algorithm ghz --num-qubits 3 \
   --level mapped --target iqm_crystal_5 --compiler-seed 17 --mapping-trials 8 --save
 ```
 
-For `compiler="mqt"`, use targets with a continuous synthesis basis, such as
-`clifford+t+rotations`. Pure `clifford+t` requires `compiler="qiskit"`. See the
+Use a continuous synthesis basis such as `clifford+t+rotations` or Hadamard and
+unrestricted RZ rotations. Pure `clifford+t` requires `compiler="qiskit"`. To
+preserve delays, include `delay` in the target.
+
+For measurement feedback, MQT Core may need to store an earlier result. If your
+custom target supports classical assignments, import `Store` from
+`qiskit.circuit` and call `target.add_instruction(Store, name="store")`. See the
 [target compilation guide] for supported bases and control flow.
 
 MQT Core output filenames contain `_mqt_`. Circuit metadata and QASM/QPY exports
-record the compiler version and requested options.
+record the compiler version and options, including the verification settings.
+They omit local trace file paths.
 
-[target compilation guide]: https://github.com/munich-quantum-toolkit/core/blob/v4.2.0/docs/mlir/target_compilation.md
+[target compilation guide]: https://github.com/munich-quantum-toolkit/core/blob/v4.3.0/docs/mlir/target_compilation.md
 
 ## QIR output
 
@@ -112,7 +128,8 @@ decompose gates and assign QIR resource identifiers. Run the result with a
 runtime that supports the emitted QIS calls, QIR version, and profile.
 
 LLVM text includes the MQT Bench header and QIR exporter version. Bitcode
-carries the QIR metadata from MQT Core.
+carries the QIR metadata from MQT Core. To read the exported circuit back, pass
+the LLVM text or bitcode bytes to `mqt.core.mlir.QCProgram.from_qir`.
 
 ## Quake output
 
@@ -133,9 +150,9 @@ Custom instructions cannot reuse Qiskit's standard instruction names. Bind all
 parameters first. Use a distinct classical bit per measurement. Classical
 control flow and timing instructions are unsupported.
 
-If your MQT Core version provides `QCProgram.from_quake`, pass it the exported
-text. The importer requires at least one measurement. Measure each qubit at most
-once, after its last operation. MQT Core returns the measured qubits in
+Pass the exported text to `mqt.core.mlir.QCProgram.from_quake` to import the
+circuit. The importer requires at least one measurement. Measure each qubit at
+most once, after its last operation. MQT Core returns the measured qubits in
 allocation order. Before import, record the `cN` names from the exported MLIR to
 recover Qiskit's classical bit order when the layout permutes the measurements.
 
@@ -192,6 +209,11 @@ gates and their order needs at least ten layers. The returned layout achieves
 this depth without swaps. The guarantee excludes gate cancellation and
 resynthesis.
 
+For a workload that alternates single-qubit rotations with layers of entanglers,
+use [MQT Core's routing benchmark]. It uses a different schedule, so the same
+seed produces different circuits.
+
+[MQT Core's routing benchmark]: https://github.com/munich-quantum-toolkit/core/blob/v4.3.0/docs/benchmarks.md#benchmark-qubit-routing
 [QUEKO, Algorithm 1]: https://arxiv.org/pdf/2002.09783#page=9
 
 ## Device Support

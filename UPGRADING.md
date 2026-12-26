@@ -11,6 +11,10 @@ of changes including minor and patch releases, please refer to the
 MQT Bench requires Python 3.11.5 or newer. If you use Python 3.11.0–3.11.4,
 upgrade Python before updating MQT Bench.
 
+Update any MQT Core dependency pins to 4.3 or newer. If you compile circuits
+with measurement feedback on a custom Qiskit target, register
+`qiskit.circuit.Store` when the target supports classical assignments.
+
 ### Python version queries
 
 This release removes the attributes for querying the version of the Python

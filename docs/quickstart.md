@@ -221,6 +221,11 @@ write_circuit(qc_target_independent_level, stream, BenchmarkLevel.INDEP)
 print(stream.getvalue())
 ```
 
+MQT Core can fold a symbolic rotation into a device's angle range. If Qiskit
+expresses the angle with a function such as `atan` that OpenQASM 3 does not
+define, MQT Bench raises `MQTBenchExporterError` before writing any output. Bind
+the parameters before export or use QPY to keep them symbolic.
+
 ### QPY
 
 Use QPY to retain the Qiskit circuit and its metadata in a binary file. Some
