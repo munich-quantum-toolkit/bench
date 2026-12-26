@@ -14,7 +14,6 @@ import json
 import warnings
 from copy import deepcopy
 from enum import Enum, auto
-from importlib.metadata import version
 from typing import TYPE_CHECKING, Literal, Unpack, assert_never
 
 import numpy as np
@@ -23,6 +22,7 @@ from qiskit.circuit import CircuitError, ClassicalRegister, Gate, QuantumCircuit
 from qiskit.compiler import transpile
 from qiskit.transpiler import Layout, StagedPassManager, Target
 from qiskit.transpiler.passes import BarrierBeforeFinalMeasurements, OptimizeCliffordT
+from qiskit.version import __version__ as __qiskit_version__
 
 from .benchmarks import create_circuit
 from .error_correction import get_available_encoding_names, get_transpiler
@@ -216,7 +216,7 @@ def _validate_compiler(compiler: str, opt_level: int, compiler_options: Compilat
 def _update_qiskit_provenance(circuit: QuantumCircuit) -> None:
     """Replace an earlier compiler record when Qiskit recompiles the circuit."""
     if "mqt_bench_compiler" in circuit.metadata:
-        circuit.metadata = circuit.metadata | {"mqt_bench_compiler": {"name": "qiskit", "version": version("qiskit")}}
+        circuit.metadata = circuit.metadata | {"mqt_bench_compiler": {"name": "qiskit", "version": __qiskit_version__}}
 
 
 def _get_qiskit_pass_manager(

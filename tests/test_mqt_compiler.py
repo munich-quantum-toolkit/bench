@@ -13,6 +13,7 @@ from __future__ import annotations
 import io
 import json
 from importlib import import_module
+from importlib.metadata import version
 from typing import TYPE_CHECKING, cast
 from unittest.mock import Mock
 
@@ -515,7 +516,7 @@ def test_qiskit_recompilation_provenance(level: BenchmarkLevel) -> None:
     circuit = get_benchmark_indep("ghz", 3, compiler="mqt")
     target = get_target_for_gateset("ibm_heron", 3)
     result = get_benchmark(circuit, level, target=target)
-    assert result.metadata["mqt_bench_compiler"]["name"] == "qiskit"
+    assert result.metadata["mqt_bench_compiler"] == {"name": "qiskit", "version": version("qiskit")}
     assert circuit.metadata["mqt_bench_compiler"]["name"] == "mqt"
 
 

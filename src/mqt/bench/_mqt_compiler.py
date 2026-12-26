@@ -21,6 +21,9 @@ if TYPE_CHECKING:
     from qiskit.transpiler import Target
 
 
+_CORE_VERSION = version("mqt-core")
+
+
 def make_compilation_options(*, seed: int | None = None, mapping_trials: int | None = None) -> core.CompilationOptions:
     """Build the default compiler options with optional CLI overrides."""
     return core.CompilationOptions(
@@ -102,7 +105,7 @@ def compile_circuit(
         _validate_target(result, target, mapped=mapped)
     result.metadata["mqt_bench_compiler"] = {
         "name": "mqt",
-        "version": version("mqt-core"),
+        "version": _CORE_VERSION,
         "options": {
             "seed": options.seed,
             "enable_statistics": options.enable_statistics,
