@@ -19,9 +19,10 @@ your own Qiskit circuit.
 - **`level` and `target`**: Choose one of the four {doc}`abstraction_levels`.
   `BenchmarkLevel.ALG` returns the algorithmic circuit. `BenchmarkLevel.INDEP`
   optimizes without a hardware target. `BenchmarkLevel.NATIVEGATES` and
-  `BenchmarkLevel.MAPPED` both require a Qiskit `Target`. Native compilation
-  uses its instructions across the circuit width. Mapped compilation also uses
-  its physical qubits and connectivity.
+  `BenchmarkLevel.MAPPED` require a Qiskit `Target` or an open
+  [QDMI device](#qdmi-devices). Native compilation uses its instructions across
+  the circuit width. Mapped compilation also uses its physical qubits and
+  connectivity.
 - **`compiler`** selects `"qiskit"` (default) or `"mqt"` at compilation levels.
 - **`opt_level`** sets the Qiskit optimization level from 0 to 3 (default 2).
 - **`compiler_options`** accepts MQT Core `CompilationOptions` with
@@ -40,19 +41,24 @@ your own Qiskit circuit.
   append the inverse circuit, and measure the active qubits. Choose a circuit
   that can be inverted after its final measurements are removed. Mid-circuit
   measurements and resets, for example, prevent inversion and raise
-  `ValueError`.
+  `ValueError`. Native mirrors add logical readout even for a gate set without
+  measurements. Mapped mirrors require readout on each active physical qubit.
 - **`encoding`**: Apply `"steane"` or `"shor"` at `BenchmarkLevel.ALG`, or use
   `""` for no encoding. Other levels ignore this option with a warning. See
   {doc}`error_correction` for examples and export limitations.
 
 ## MQT Core compiler
 
-MQT Bench installs MQT Core from PyPI, using prebuilt wheels where available.
+MQT Bench installs MQT Core 4.3 or newer from PyPI. For circuits with only final
+measurements, pass `verify=True` to check that compilation preserves the joint
+outcome probabilities. Verification does not support resets or
+measurement-dependent control flow. MQT Core raises an error if it cannot
+establish equivalence.
 
-```python
+```{code-cell} ipython3
 from mqt.bench import BenchmarkLevel, get_benchmark
 from mqt.bench.targets import get_device
-from mqt.core.mlir import CompilationOptions, MappingOptions
+from mqt.core.mlir import CompilationOptions, MappingOptions, sample
 
 circuit = get_benchmark(
     "ghz",
@@ -60,8 +66,9 @@ circuit = get_benchmark(
     3,
     target=get_device("iqm_crystal_5"),
     compiler="mqt",
-    compiler_options=CompilationOptions(seed=17, mapping=MappingOptions(trials=8)),
+    compiler_options=CompilationOptions(seed=17, mapping=MappingOptions(trials=8), verify=True),
 )
+print(sample(circuit, shots=32, seed=10))
 ```
 
 With MQT Core, `INDEP` optimizes without a target. `NATIVEGATES` uses the
@@ -74,19 +81,30 @@ MQT Bench uses compilation seed `10` and eight mapping trials by default.
 recompilation. The benchmark `seed` controls circuit generation and parameter
 binding.
 
+If you plan to remove the final measurements and reuse the circuit, set
+`preserve_unitary=True` in `CompilationOptions`. Otherwise, target compilation
+can drop phase gates that leave measurement probabilities unchanged. MQT Bench
+protects these phases automatically when you request a mirror.
+
 ```bash
 mqt-bench --compiler mqt --algorithm ghz --num-qubits 3 \
   --level mapped --target iqm_crystal_5 --compiler-seed 17 --mapping-trials 8 --save
 ```
 
-For `compiler="mqt"`, use targets with a continuous synthesis basis, such as
-`clifford+t+rotations`. Pure `clifford+t` requires `compiler="qiskit"`. See the
+Use a continuous synthesis basis such as `clifford+t+rotations` or Hadamard and
+unrestricted RZ rotations. Pure `clifford+t` requires `compiler="qiskit"`. To
+preserve delays, include `delay` in the target.
+
+For measurement feedback, MQT Core may need to store an earlier result. If your
+custom target supports classical assignments, import `Store` from
+`qiskit.circuit` and call `target.add_instruction(Store, name="store")`. See the
 [target compilation guide] for supported bases and control flow.
 
 MQT Core output filenames contain `_mqt_`. Circuit metadata and QASM/QPY exports
-record the compiler version and requested options.
+record the compiler version and options, including the verification settings.
+They omit local trace file paths.
 
-[target compilation guide]: https://github.com/munich-quantum-toolkit/core/blob/v4.2.0/docs/mlir/target_compilation.md
+[target compilation guide]: https://github.com/munich-quantum-toolkit/core/blob/v4.3.0/docs/mlir/target_compilation.md
 
 ## QIR output
 
@@ -112,7 +130,8 @@ decompose gates and assign QIR resource identifiers. Run the result with a
 runtime that supports the emitted QIS calls, QIR version, and profile.
 
 LLVM text includes the MQT Bench header and QIR exporter version. Bitcode
-carries the QIR metadata from MQT Core.
+carries the QIR metadata from MQT Core. To read the exported circuit back, pass
+the LLVM text or bitcode bytes to `mqt.core.mlir.QCProgram.from_qir`.
 
 ## Quake output
 
@@ -133,9 +152,9 @@ Custom instructions cannot reuse Qiskit's standard instruction names. Bind all
 parameters first. Use a distinct classical bit per measurement. Classical
 control flow and timing instructions are unsupported.
 
-If your MQT Core version provides `QCProgram.from_quake`, pass it the exported
-text. The importer requires at least one measurement. Measure each qubit at most
-once, after its last operation. MQT Core returns the measured qubits in
+Pass the exported text to `mqt.core.mlir.QCProgram.from_quake` to import the
+circuit. The importer requires at least one measurement. Measure each qubit at
+most once, after its last operation. MQT Core returns the measured qubits in
 allocation order. Before import, record the `cN` names from the exported MLIR to
 recover Qiskit's classical bit order when the layout permutes the measurements.
 
@@ -192,6 +211,11 @@ gates and their order needs at least ten layers. The returned layout achieves
 this depth without swaps. The guarantee excludes gate cancellation and
 resynthesis.
 
+For a workload that alternates single-qubit rotations with layers of entanglers,
+use [MQT Core's routing benchmark]. It uses a different schedule, so the same
+seed produces different circuits.
+
+[MQT Core's routing benchmark]: https://github.com/munich-quantum-toolkit/core/blob/v4.3.0/docs/benchmarks.md#benchmark-qubit-routing
 [QUEKO, Algorithm 1]: https://arxiv.org/pdf/2002.09783#page=9
 
 ## Device Support
@@ -222,8 +246,76 @@ The [Sirius] model uses IQM's [simplified architecture] and has no measured
 calibrations. Its CZ gates omit the MOVE operations through the shared
 resonator. Use IQM's transpiler to insert them before execution.
 
+### QDMI devices
+
+Pass an open gate-model device directly as `target` at the native or mapped
+level or to `generate_routing_benchmark`. This example uses a local model from
+MQT Core.
+
+```{code-cell} ipython3
+from mqt.bench import BenchmarkLevel, get_benchmark
+from mqt.core.qdmi.builtin_driver import open_device
+
+device = open_device("mqt.sc.default")
+circuit = get_benchmark("ghz", BenchmarkLevel.MAPPED, 3, target=device)
+print(circuit.count_ops())
+```
+
+MQT Bench reads a fresh hardware snapshot for each call and submits no job. To
+reuse the same snapshot across benchmarks, call
+`mqt.bench.targets.get_target_for_qdmi(device)` once and pass the resulting
+Qiskit target to either function. The target includes native gate placements,
+available calibration and angle bounds. Control flow and execution directives
+depend on the program format and are outside this hardware snapshot.
+
+Use a gate-model device with one site per qubit numbered from zero. The driver
+must expose placement and parameter restrictions through standard QDMI
+properties. Drivers that encode restrictions only in custom metadata can produce
+incomplete targets. For Sirius, use the logical model above.
+
+Rigetti devices support fixed RX angles (`±π/2` and `±π`). MQT Core assigns
+separate Qiskit target keys to these angles. Compiled circuits use the device's
+`rx` name and the exact angles it reports.
+
+MQT Bench also supports RZZ rotations restricted to `[0, π/2]`. Bind angles
+before compiling with Qiskit. If the device lacks the single-qubit gates needed
+to fold an angle into this range, MQT Bench splits the rotation into several
+supported RZZ gates. The QDMI adapter rejects other parameter restrictions
+because Qiskit can emit unsupported angles.
+
+MQT Bench defines IonQ's GPI and GPI2 gates with the same angles and global
+phases as MQT Core. Direct IQM CZ links work in both directions. On Braket,
+virtual Z rotations on IBEX and Forte have zero duration and error when both
+values are missing. For custom device IDs, select these conventions explicitly
+with `provider="iqm"` or `provider="braket"`. If MQT Bench adds a virtual RZ
+that the driver omits, the original device target can reject that gate during
+export.
+
+Other local MQT Core models include `mqt.sc.ibm.heron`, `mqt.sc.ibm.nighthawk`,
+`mqt.sc.iqm.garnet` and `mqt.sc.iqm.emerald`. Use `compiler="qiskit"` for
+targets from `mqt.core.ddsim.open_device()`. MQT Core cannot yet reimport all of
+DDSIM's controlled gates from a Qiskit target.
+
+For a local [IBM QDMI mock], install `ibm-qdmi[mock]==1.1.1` and translate its
+connection options to the MQT Core session parameters.
+
+```python
+from ibm.qdmi.mock import connection
+from mqt.bench.targets import get_target_for_qdmi
+from mqt.core.qdmi import CustomSessionParameter
+from mqt.core.qdmi.builtin_driver import open_device
+
+options = connection("fake_aachen")  # or "fake_berlin"
+options["custom_parameters"] = {
+    CustomSessionParameter.CUSTOM1: options.pop("custom1"),
+    CustomSessionParameter.CUSTOM2: options.pop("custom2"),
+}
+target = get_target_for_qdmi(open_device("ibm.default", **options))
+```
+
 [Cepheus]: https://aws.amazon.com/blogs/quantum-computing/amazon-braket-launches-rigetti-cepheus-1-108q-superconducting-device/
 [fractional gates]: https://quantum.cloud.ibm.com/docs/en/guides/fractional-gates
 [Forte Enterprise]: https://www.ionq.com/quantum-systems/forte-enterprise
+[IBM QDMI mock]: https://github.com/munich-quantum-software/ibm-qdmi-device/blob/v1.1.1/docs/qiskit.md
 [simplified architecture]: https://docs.iqm.tech/iqm-client/api/iqm.iqm_client.transpile.html
 [Sirius]: https://iqm.tech/blog/quantum-chemistry-in-the-cloud-kvantifys-qdk-on-iqm-resonance/

@@ -14,11 +14,16 @@ from importlib.metadata import version
 from typing import TYPE_CHECKING
 
 import mqt.core.mlir as core
-from qiskit.circuit import ControlFlowOp
+
+from .benchmark_generation import BenchmarkLevel, _create_mirror_circuit, _record_generation
+from .targets._validation import validate_target
 
 if TYPE_CHECKING:
     from qiskit.circuit import QuantumCircuit
     from qiskit.transpiler import Target
+
+
+_CORE_VERSION = version("mqt-core")
 
 
 def make_compilation_options(*, seed: int | None = None, mapping_trials: int | None = None) -> core.CompilationOptions:
@@ -54,59 +59,51 @@ def _target_environment(target: Target, num_qubits: int, *, mapped: bool) -> cor
     return env
 
 
-def _validate_target(circuit: QuantumCircuit, target: Target, *, mapped: bool, sites: list[int] | None = None) -> None:
-    """Check that exported gates satisfy the target, including inside control flow."""
-    sites = list(range(circuit.num_qubits)) if sites is None else sites
-    for item in circuit.data:
-        operation = item.operation
-        if operation.name in {"barrier", "store", "break_loop", "continue_loop"}:
-            continue
-        qubits = tuple(sites[circuit.find_bit(qubit).index] for qubit in item.qubits)
-        if not target.instruction_supported(
-            operation_name=operation.name,
-            qargs=qubits if mapped else None,
-            parameters=operation.params if not isinstance(operation, ControlFlowOp) else None,
-        ):
-            msg = f"MQT Core emitted instruction '{operation.name}' outside the requested target on qubits {qubits}."
-            raise ValueError(msg)
-        if isinstance(operation, ControlFlowOp):
-            for block in operation.blocks:
-                _validate_target(block, target, mapped=mapped, sites=list(qubits))
-
-
 def compile_circuit(
     circuit: QuantumCircuit,
+    level: BenchmarkLevel,
+    generation: dict,
     target: Target | None = None,
     *,
-    mapped: bool = False,
-    options: core.CompilationOptions | None = None,
+    options: core.CompilationOptions | None,
+    mirror: bool,
 ) -> QuantumCircuit:
-    """Compile through Core and return a Qiskit circuit with compiler provenance.
-
-    Args:
-        circuit: Circuit to compile. Core does not modify it.
-        target: Optional Qiskit gate set or device target.
-        mapped: Whether to enforce physical connectivity and operation placements.
-        options: Core compiler controls. Defaults to seed 10 and eight mapping trials.
-
-    Returns:
-        A Qiskit circuit. Mapped circuits use physical wires without layout metadata.
-    """
+    """Compile the circuit and its optional mirror through Core and record provenance."""
+    mapped = level is BenchmarkLevel.MAPPED
     if options is None:
         options = make_compilation_options()
     environment = _target_environment(target, circuit.num_qubits, mapped=mapped) if target is not None else None
-    result = core.compile_program(
-        circuit, target=environment, options=options, ignore_input_layout=True, include_output_layout=not mapped
-    )
-    if target is not None:
-        _validate_target(result, target, mapped=mapped)
+
+    def run(source: QuantumCircuit) -> QuantumCircuit:
+        compiled = core.compile_program(
+            source, target=environment, options=options, ignore_input_layout=True, include_output_layout=not mapped
+        )
+        if target is not None:
+            validate_target(compiled, target, mapped=mapped, compiler="MQT Core")
+        return compiled
+
+    result = run(circuit)
+    if mirror:
+        result = _create_mirror_circuit(result)
+        if target is not None:
+            # Keep the physical layout if the inverse already uses native gates.
+            if options.verify or target.has_angle_bounds():
+                result = run(result)
+            else:
+                try:
+                    validate_target(result, target, mapped=mapped, compiler="MQT Core")
+                except ValueError:
+                    result = run(result)
     result.metadata["mqt_bench_compiler"] = {
         "name": "mqt",
-        "version": version("mqt-core"),
+        "version": _CORE_VERSION,
         "options": {
             "seed": options.seed,
             "enable_statistics": options.enable_statistics,
             "enable_timing": options.enable_timing,
+            "preserve_unitary": options.preserve_unitary,
+            "verify": options.verify,
+            "verification_tolerance": options.verification_tolerance,
             "mapping": {
                 "trials": options.mapping.trials,
                 "iterations": options.mapping.iterations,
@@ -115,4 +112,5 @@ def compile_circuit(
             },
         },
     }
+    _record_generation(result, level, generation, target=target, mirror=mirror)
     return result

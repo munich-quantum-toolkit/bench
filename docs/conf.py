@@ -15,12 +15,14 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 import pybtex.plugin
+from docutils import nodes
 from pybtex.style.formatting.unsrt import Style as UnsrtStyle
 from pybtex.style.template import field, href
 
 if TYPE_CHECKING:
     from pybtex.database import Entry
     from pybtex.richtext import HRef
+    from sphinx.application import Sphinx
 
 
 ROOT = Path(__file__).parent.parent.resolve()
@@ -86,6 +88,22 @@ nb_execution_raise_on_error = True
 
 # Reuse executed notebooks instead of running file-writing examples concurrently.
 llms_txt_build_parallel = False
+
+
+def _prepare_markdown(app: Sphinx, doctree: nodes.document, _docname: str) -> None:
+    """Keep signature separators and bibliography entries in the Markdown output."""
+    if app.builder.name != "llms-markdown":
+        return
+    for node in doctree.findall(nodes.abbreviation):
+        node.replace_self(node.children)
+    for citation in doctree.findall(nodes.citation):
+        citation.replace_self(nodes.footnote(citation.rawsource, *citation.children, **citation.attributes))
+
+
+def setup(app: Sphinx) -> None:
+    """Adapt nodes the Markdown builder cannot render directly."""
+    app.connect("doctree-resolved", _prepare_markdown)
+
 
 autosectionlabel_prefix_document = True
 

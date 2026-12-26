@@ -33,6 +33,7 @@ from qiskit.circuit import (
     ForLoopOp,
     IfElseOp,
     Parameter,
+    QuantumRegister,
     WhileLoopOp,
 )
 from qiskit.circuit.library import (
@@ -296,11 +297,12 @@ def test_arithmetic_mirror_measurements() -> None:
 
 def test_mirror_with_unused_classical_registers() -> None:
     """Keep unused registers and measure only active qubits into a new register."""
-    circuit = QuantumCircuit(2)
+    circuit = QuantumCircuit(QuantumRegister(2, "meas__"))
     circuit.add_register(ClassicalRegister(2, "meas"), ClassicalRegister(1, "meas_"))
     circuit.h(1)
     mirror = get_benchmark_alg(circuit, generate_mirror_circuit=True)
     assert mirror.cregs[:-1] == circuit.cregs
+    assert mirror.cregs[-1].name != circuit.qregs[0].name
     measurements = [item for item in mirror.data if item.operation.name == "measure"]
     assert [(item.qubits, item.clbits) for item in measurements] == [((mirror.qubits[1],), (mirror.cregs[-1][0],))]
     mirror.remove_final_measurements()
@@ -1725,11 +1727,10 @@ def test_quake_export(level: BenchmarkLevel, tmp_path: Path) -> None:
             assert f'"quake.mz"(%q{q}) <{{registerName = "c{bit}"}}>' in text
     assert text.count('"quake.z"') == text.count("array<i32: 0, 1, 1>") == 2
     assert "arith.constant" in text
-    if hasattr(QCProgram, "from_quake"):
-        restored = QCProgram.from_quake(text).to_qiskit()
-        restored.remove_final_measurements()
-        circuit.remove_final_measurements()
-        assert Operator(restored).equiv(Operator(circuit))
+    restored = QCProgram.from_quake(text).to_qiskit()
+    restored.remove_final_measurements()
+    circuit.remove_final_measurements()
+    assert Operator(restored).equiv(Operator(circuit))
 
 
 def test_quake_gate_modifiers() -> None:
@@ -2118,9 +2119,9 @@ def test_dynamic_benchmark_registration() -> None:
 
         @register_benchmark("dummy_benchmark", description="Dummy benchmark")
         @cache
-        def _dummy_factory(num_qubits: int) -> QuantumCircuit:
+        def _dummy_factory(num_qubits: int, *, mirror: bool = False) -> QuantumCircuit:
             circuit = QuantumCircuit(num_qubits, name="dummy_benchmark")
-            circuit.rx(Parameter("angle"), 0)
+            circuit.rx(Parameter("angle"), num_qubits - 1 if mirror else 0)
             return circuit
 
         catalog = get_benchmark_catalog()
@@ -2141,6 +2142,12 @@ def test_dynamic_benchmark_registration() -> None:
         assert first.metadata["mqt_bench_generation"]["options"] == {"seed": 1}
         assert second.metadata["mqt_bench_generation"]["parameter_seed"] == 2
         assert not Operator(first).equiv(Operator(second))
+
+        options: dict[str, Any] = {"mirror": True}
+        for level in (BenchmarkLevel.ALG, BenchmarkLevel.INDEP):
+            circuit = get_benchmark("dummy_benchmark", level, 2, **options)
+            assert circuit.data[0].qubits == (circuit.qubits[1],)
+            assert circuit.metadata["mqt_bench_generation"]["options"] == options
 
         with pytest.raises(
             ValueError,
