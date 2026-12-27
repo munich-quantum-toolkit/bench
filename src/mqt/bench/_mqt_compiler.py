@@ -46,19 +46,6 @@ def circuit_to_qir(circuit: QuantumCircuit, *, profile: str = "base") -> core.QI
     return program.to_qir(core.QIRProfile.BASE if profile == "base" else core.QIRProfile.ADAPTIVE)
 
 
-def _target_environment(target: Target, num_qubits: int, *, mapped: bool) -> core.TargetEnvironment[QuantumCircuit]:
-    """Convert the target, enforcing placement only for mapped compilation."""
-    if mapped and (target.num_qubits is None or target.num_qubits < num_qubits):
-        msg = "The MQT mapped target must have at least as many qubits as the circuit."
-        raise ValueError(msg)
-    env = core.TargetEnvironment.from_qiskit(target, native_num_qubits=None if mapped else num_qubits, strict=True)
-    # Remove this restriction when adopting Core's discrete-target compilation support (core#2979).
-    if env.target.synthesis_basis is None:
-        msg = 'MQT compilation requires a continuous synthesis basis. Use compiler="qiskit" for discrete targets.'
-        raise ValueError(msg)
-    return env
-
-
 def compile_circuit(
     circuit: QuantumCircuit,
     level: BenchmarkLevel,
@@ -72,7 +59,14 @@ def compile_circuit(
     mapped = level is BenchmarkLevel.MAPPED
     if options is None:
         options = make_compilation_options()
-    environment = _target_environment(target, circuit.num_qubits, mapped=mapped) if target is not None else None
+    environment = None
+    if target is not None:
+        if mapped and (target.num_qubits is None or target.num_qubits < circuit.num_qubits):
+            msg = "The MQT mapped target must have at least as many qubits as the circuit."
+            raise ValueError(msg)
+        environment = core.TargetEnvironment.from_qiskit(
+            target, native_num_qubits=None if mapped else circuit.num_qubits, strict=True
+        )
 
     def run(source: QuantumCircuit) -> QuantumCircuit:
         compiled = core.compile_program(

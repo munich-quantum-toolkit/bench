@@ -34,6 +34,8 @@ that minor releases may include breaking changes.
 
 - ⚡ Check mapped circuits faster with Qiskit’s native gate validation ([#1216])
   ([**@simon1hofmann**], [**@burgholzer**])
+- ✨ Compile native gates on discrete targets such as Clifford+T when the
+  installed MQT Core supports them ([#1243]) ([**@burgholzer**])
 - ⬆️ Require MQT Core 4.3 or newer. Record verification and phase preservation
   settings in compiler metadata and keep terminal phase gates in MQT Core
   mirrors ([#1243]) ([**@simon1hofmann**], [**@burgholzer**])
