@@ -278,15 +278,18 @@ must expose placement and parameter restrictions through standard QDMI
 properties. Drivers that encode restrictions only in custom metadata can produce
 incomplete targets. For Sirius, use the logical model above.
 
-Rigetti devices support fixed RX angles (`±π/2` and `±π`). MQT Core assigns
-separate Qiskit target keys to these angles. Compiled circuits use the device's
-`rx` name and the exact angles it reports.
+MQT Core assigns separate Qiskit target keys to different fixed angles of the
+same gate. Compiled circuits use the device's gate name and reported angles,
+such as `rx` with `±π/2` or `±π` on Rigetti. Qiskit can merge two native
+rotations into an unsupported angle at optimization levels 2 and 3. If the
+output fails validation on a target with fixed angles, MQT Bench retries at
+level 1.
 
 MQT Bench also supports RZZ rotations restricted to `[0, π/2]`. Bind angles
 before compiling with Qiskit. If the device lacks the single-qubit gates needed
 to fold an angle into this range, MQT Bench splits the rotation into several
-supported RZZ gates. The QDMI adapter rejects other parameter restrictions
-because Qiskit can emit unsupported angles.
+supported RZZ gates. The QDMI adapter rejects other angle intervals and requires
+a free phase for GPI and GPI2.
 
 MQT Bench defines IonQ's GPI and GPI2 gates with the same angles and global
 phases as MQT Core. Direct IQM CZ links work in both directions. On Braket,

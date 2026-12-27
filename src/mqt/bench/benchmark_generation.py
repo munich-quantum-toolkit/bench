@@ -289,12 +289,16 @@ def _compile_qiskit(
 
     check_sites = mapped and bool(target.get_non_global_operation_names(strict_direction=True))
     # Qiskit can leave arbitrary rotations in the circuit when only fixed angles are native.
-    if check_sites or any(
+    fixed_angles = any(
         isinstance(param, (int, float)) for gate in target.operations if isinstance(gate, Gate) for param in gate.params
-    ):
+    )
+    if check_sites or fixed_angles:
         try:
             validate_target(result, target, mapped=mapped, compiler="Qiskit")
         except ValueError:
+            if fixed_angles and opt_level >= 2:
+                # Higher levels can merge native rotations into an unsupported angle.
+                return _compile_qiskit(circuit, target, 1, mapped=mapped, mirror=mirror)
             if not check_sites:
                 raise
             # A multi-qubit decomposition can put a gate on the wrong site. Translate again on the physical wires.
