@@ -212,7 +212,7 @@ def main() -> None:
             raise
         message = str(exc).partition("\n")[0]
         if level is BenchmarkLevel.NATIVEGATES and args.target == "clifford+t":
-            message += " Use --compiler qiskit to approximate rotations in Clifford+T."
+            message += "\nUse --compiler qiskit to approximate rotations in Clifford+T."
         parser.error(message)
 
     else:
