@@ -16,8 +16,8 @@ that minor releases may include breaking changes.
 
 - ✨ Pass an open QDMI device to `get_benchmark()` or
   `generate_routing_benchmark()`, or reuse its Qiskit target with
-  `get_target_for_qdmi()`. Keep the device time step when adapting gate
-  placements ([#1216]) ([**@simon1hofmann**], [**@burgholzer**])
+  `get_target_for_qdmi()`. Preserve fixed angles and the device time step when
+  adapting gate placements ([#1216]) ([**@simon1hofmann**], [**@burgholzer**])
 - ✨ Compile offline for IonQ Forte Enterprise and the logical IQM Sirius model
   ([#1228]) ([**@simon1hofmann**])
 - ✨ Query compact ideal measurement distributions for GHZ, W states,
@@ -34,6 +34,8 @@ that minor releases may include breaking changes.
 
 - ⚡ Check mapped circuits faster with Qiskit’s native gate validation ([#1216])
   ([**@simon1hofmann**], [**@burgholzer**])
+- ✨ Compile native gates on discrete targets such as Clifford+T when the
+  installed MQT Core supports them ([#1243]) ([**@burgholzer**])
 - ⬆️ Require MQT Core 4.3 or newer. Record verification and phase preservation
   settings in compiler metadata and keep terminal phase gates in MQT Core
   mirrors ([#1243]) ([**@simon1hofmann**], [**@burgholzer**])

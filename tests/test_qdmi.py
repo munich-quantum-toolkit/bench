@@ -210,17 +210,15 @@ def test_per_site_rx_angles(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 @pytest.mark.parametrize("level", [BenchmarkLevel.NATIVEGATES, BenchmarkLevel.MAPPED])
-def test_qiskit_fixed_angles(level: BenchmarkLevel) -> None:
+def test_qiskit_fixed_angles(monkeypatch: pytest.MonkeyPatch, level: BenchmarkLevel) -> None:
     """A target-wide gate name does not authorize arbitrary angles."""
     op = CompilerTarget.OperationCapability
-    target = CompilerTarget(
-        1,
-        connectivity=CompilerTarget.Connectivity.all_to_all(),
-        native_operations=CompilerTarget.NativeOperations([
-            *(op(name, 1, 1, fixed_parameters=[angle]) for name in ("rx", "phaseshift") for angle in (pi, pi / 2)),
-            op("rz", 1, 1),
-        ]),
-    ).to_qiskit()
+    device = _device(
+        monkeypatch,
+        *(op(name, 1, 1, fixed_parameters=[angle]) for name in ("rx", "phaseshift") for angle in (pi, pi / 2)),
+        op("rz", 1, 1),
+    )
+    target = get_target_for_qdmi(device)
     circuit = QuantumCircuit(1)
     circuit.rx(0.37, 0)
     result = get_benchmark(circuit, level, target=target)
@@ -238,6 +236,16 @@ def test_qiskit_fixed_angles(level: BenchmarkLevel) -> None:
         circuit.sx(0)
     result = get_benchmark(circuit, level, target=target, opt_level=0)
     assert result.data[0].operation.blocks[0].count_ops() == {"rx": 1}
+
+
+@pytest.mark.parametrize("level", [BenchmarkLevel.NATIVEGATES, BenchmarkLevel.MAPPED])
+def test_discrete_rx(monkeypatch: pytest.MonkeyPatch, level: BenchmarkLevel) -> None:
+    """Preserve two native rotations when their sum is unavailable."""
+    device = _device(monkeypatch, CompilerTarget.OperationCapability("rx", 1, 1, fixed_parameters=[0.1]))
+    circuit = QuantumCircuit(2)
+    circuit.rx(0.1, 0)
+    circuit.rx(0.1, 0)
+    assert get_benchmark(circuit, level, target=device) == circuit
 
 
 @pytest.mark.parametrize("level", [BenchmarkLevel.NATIVEGATES, BenchmarkLevel.MAPPED])
@@ -339,12 +347,9 @@ def test_unsupported_rotations(monkeypatch: pytest.MonkeyPatch) -> None:
     device.id = "amazon.braket.rigetti.ankaa-3"
     with pytest.raises(ValueError, match="fixed RX angles"):
         get_target_for_qdmi(device)
-    with pytest.raises(ValueError, match="Unsupported fixed RX angle"):
-        get_target_for_qdmi(_device(monkeypatch, operation("rx", 1, 1, fixed_parameters=[0.1])))
     with pytest.raises(ValueError, match="bounded rotations"):
         get_target_for_qdmi(_device(monkeypatch, operation("rx", 1, 1, parameter_bounds=[(0.0, pi / 2)])))
     with pytest.raises(ValueError, match="single free phase"):
         get_target_for_qdmi(_device(monkeypatch, operation("gpi", 1, 0)))
-    for name, width in (("gpi", 1), ("ry", 1), ("rzz", 2)):
-        with pytest.raises(ValueError, match="Unsupported fixed parameters"):
-            get_target_for_qdmi(_device(monkeypatch, operation(name, width, 1, fixed_parameters=[pi / 2])))
+    with pytest.raises(ValueError, match="single free phase"):
+        get_target_for_qdmi(_device(monkeypatch, operation("gpi", 1, 1, fixed_parameters=[pi / 2])))

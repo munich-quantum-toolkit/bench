@@ -425,16 +425,20 @@ def test_compiled_input_layout_is_not_mutated() -> None:
     assert mapped.layout.final_index_layout() == original_layout
 
 
-@pytest.mark.parametrize("mapped", [False, True])
-def test_discrete_targets_rejected(*, mapped: bool) -> None:
-    """Reject custom discrete targets even when the input gates are native."""
+@pytest.mark.parametrize("level", [BenchmarkLevel.NATIVEGATES, BenchmarkLevel.MAPPED])
+def test_discrete_target(level: BenchmarkLevel) -> None:
+    """Keep native rotations even when the target cannot synthesize their sum."""
     target = Target(num_qubits=1)
     target.add_instruction(RZGate(np.pi / 4))
     source = QuantumCircuit(1)
     source.rz(np.pi / 4, 0)
-    compile_circuit = get_benchmark_mapped if mapped else get_benchmark_native_gates
-    with pytest.raises(ValueError, match="continuous synthesis basis"):
-        compile_circuit(source, None, target, compiler="mqt")
+    source.rz(np.pi / 4, 0)
+    if version("mqt-core") == "4.3.0":
+        with pytest.raises(RuntimeError, match="requires a single-qubit synthesis basis"):
+            get_benchmark(source, level, target=target, compiler="mqt")
+        return
+    result = get_benchmark(source, level, target=target, compiler="mqt")
+    assert result == source
 
 
 @pytest.mark.parametrize("mapped", [False, True])

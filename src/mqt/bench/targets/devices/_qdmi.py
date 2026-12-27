@@ -14,11 +14,10 @@ from copy import copy
 from typing import TYPE_CHECKING, Literal
 
 from qiskit.circuit import Parameter
-from qiskit.circuit.library import RXGate
 from qiskit.transpiler import InstructionProperties, Target
 
 from ..gatesets._compilation import RZZ_INTERVAL
-from ..gatesets._gates import fixed_rx_angle, target_instruction
+from ..gatesets._gates import target_instruction
 from ._snapshot import add_reverse_cz
 
 if TYPE_CHECKING:
@@ -97,23 +96,13 @@ def get_target_for_qdmi(device: Device, *, provider: Literal["iqm", "braket"] | 
         if domains != {("rzz", (RZZ_INTERVAL,))}:
             msg = "MQT Bench supports only the RZZ parameter domain [0, pi/2] for bounded rotations."
             raise ValueError(msg)
-    fixed_rx = "rx" in names and not target.operation_from_name("rx").is_parameterized()
-    # Check exposed angles only. Native aliases can contain internal constants.
     for gate in target.operations:
-        if isinstance(gate, type):
+        if isinstance(gate, type) or gate.name not in {"gpi", "gpi2"}:
             continue
-        if fixed_rx and isinstance(gate, RXGate):
-            if fixed_rx_angle(gate.params[0]) is None:
-                msg = f"Unsupported fixed RX angle {gate.params[0]}."
-                raise ValueError(msg)
-            continue
-        if gate.name in {"gpi", "gpi2"} and (gate.num_qubits != 1 or len(gate.params) != 1):
+        if gate.num_qubits != 1 or len(gate.params) != 1 or not isinstance(gate.params[0], Parameter):
             msg = f"Expected a single free phase for {gate.name}."
             raise ValueError(msg)
-        if any(not isinstance(param, Parameter) for param in gate.params):
-            msg = f"Unsupported fixed parameters for {gate.name!r}."
-            raise ValueError(msg)
-    if device_id in _RIGETTI and not fixed_rx:
+    if device_id in _RIGETTI and ("rx" not in names or target.operation_from_name("rx").is_parameterized()):
         msg = "Rigetti requires a QDMI driver that reports the fixed RX angles."
         raise ValueError(msg)
     if iqm and "cz" in names and None not in target["cz"]:
