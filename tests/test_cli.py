@@ -103,11 +103,11 @@ def test_mqt_cli_errors(
 
 
 def test_mqt_cli_compilation_failure(script_runner: ScriptRunner) -> None:
-    """Report unsupported MQT targets with a Qiskit alternative."""
+    """Report synthesis failures with the CLI option for Clifford+T approximation."""
     result = _generate(script_runner, "nativegates", "qft", 4, "--compiler", "mqt", "--target", "clifford+t")
     assert result.returncode == 2
-    assert "continuous synthesis basis" in result.stderr
-    assert 'compiler="qiskit"' in result.stderr
+    assert "synthesis basis" in result.stderr
+    assert "--compiler qiskit" in result.stderr
     assert not result.stdout
 
 

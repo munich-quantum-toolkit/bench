@@ -89,9 +89,14 @@ mqt-bench --compiler mqt --algorithm ghz --num-qubits 3 \
   --level mapped --target iqm_crystal_5 --compiler-seed 17 --mapping-trials 8 --save
 ```
 
-Use a continuous synthesis basis such as `clifford+t+rotations` or Hadamard and
-unrestricted RZ rotations. Pure `clifford+t` requires `compiler="qiskit"`. To
-preserve delays, include `delay` in the target.
+MQT Core 4.3.0 requires a continuous synthesis basis such as
+`clifford+t+rotations`. With
+[MQT Core #4117](https://github.com/munich-quantum-toolkit/core/pull/4117), you
+can also compile native gates on discrete targets, for example GHZ on
+`clifford+t`. Compilation can still fail if a gate, including one added by
+routing, needs synthesis. Use `compiler="qiskit"` at the native gate level to
+approximate arbitrary rotations in Clifford+T. To preserve delays, include
+`delay` in the target.
 
 For measurement feedback, MQT Core may need to store an earlier result. If your
 custom target supports classical assignments, import `Store` from
