@@ -15,6 +15,13 @@ Update any MQT Core dependency pins to 4.3 or newer. If you compile circuits
 with measurement feedback on a custom Qiskit target, register
 `qiskit.circuit.Store` when the target supports classical assignments.
 
+### Discrete targets
+
+With `compiler="mqt"`, MQT Core decides whether it can compile a circuit on a
+discrete target. If you caught `ValueError` for a missing synthesis basis, catch
+`RuntimeError` for synthesis failures. MQT Core 4.3.0 still requires a
+continuous basis. Use `compiler="qiskit"` for Clifford+T approximation.
+
 ### Python version queries
 
 This release removes the attributes for querying the version of the Python
