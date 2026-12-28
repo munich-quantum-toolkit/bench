@@ -108,7 +108,7 @@ docs = [
 required-version = ">=0.13.4"
 
 [tool.uv.dependency-groups]
-docs = { requires-python = ">=3.13" }
+docs = { requires-python = ">=3.14" }
 
 [tool.uv.build-backend]
 module-name = "mqt.bench"

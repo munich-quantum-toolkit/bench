@@ -1446,17 +1446,17 @@ dev = [
     { name = "qiskit", extra = ["qasm3-import"] },
 ]
 docs = [
-    { name = "furo", marker = "python_full_version >= '3.13'" },
-    { name = "myst-nb", marker = "python_full_version >= '3.13'" },
-    { name = "openqasm-pygments", marker = "python_full_version >= '3.13'" },
-    { name = "qiskit", extra = ["visualization"], marker = "python_full_version >= '3.13'" },
-    { name = "sphinx", marker = "python_full_version >= '3.13'" },
-    { name = "sphinx-autoapi", marker = "python_full_version >= '3.13'" },
-    { name = "sphinx-copybutton", marker = "python_full_version >= '3.13'" },
-    { name = "sphinx-design", marker = "python_full_version >= '3.13'" },
-    { name = "sphinx-llm", marker = "python_full_version >= '3.13'" },
-    { name = "sphinxcontrib-bibtex", marker = "python_full_version >= '3.13'" },
-    { name = "sphinxext-opengraph", marker = "python_full_version >= '3.13'" },
+    { name = "furo", marker = "python_full_version >= '3.14'" },
+    { name = "myst-nb", marker = "python_full_version >= '3.14'" },
+    { name = "openqasm-pygments", marker = "python_full_version >= '3.14'" },
+    { name = "qiskit", extra = ["visualization"], marker = "python_full_version >= '3.14'" },
+    { name = "sphinx", marker = "python_full_version >= '3.14'" },
+    { name = "sphinx-autoapi", marker = "python_full_version >= '3.14'" },
+    { name = "sphinx-copybutton", marker = "python_full_version >= '3.14'" },
+    { name = "sphinx-design", marker = "python_full_version >= '3.14'" },
+    { name = "sphinx-llm", marker = "python_full_version >= '3.14'" },
+    { name = "sphinxcontrib-bibtex", marker = "python_full_version >= '3.14'" },
+    { name = "sphinxext-opengraph", marker = "python_full_version >= '3.14'" },
 ]
 test = [
     { name = "pytest" },
@@ -1467,7 +1467,7 @@ test = [
 ]
 
 [package.group-requires-python]
-docs = ">=3.13"
+docs = ">=3.14"
 
 [package.metadata]
 requires-dist = [
@@ -1491,17 +1491,17 @@ dev = [
     { name = "qiskit", extras = ["qasm3-import"], specifier = ">=2.5.2,<3" },
 ]
 docs = [
-    { name = "furo", marker = "python_full_version >= '3.13'", specifier = ">=2025.12.19" },
-    { name = "myst-nb", marker = "python_full_version >= '3.13'", specifier = ">=1.4" },
-    { name = "openqasm-pygments", marker = "python_full_version >= '3.13'", specifier = ">=0.2" },
-    { name = "qiskit", extras = ["visualization"], marker = "python_full_version >= '3.13'", specifier = ">=2.5.2,<3" },
-    { name = "sphinx", marker = "python_full_version >= '3.13'", specifier = ">=9" },
-    { name = "sphinx-autoapi", marker = "python_full_version >= '3.13'", specifier = ">=3.6" },
-    { name = "sphinx-copybutton", marker = "python_full_version >= '3.13'", specifier = ">=0.5.2" },
-    { name = "sphinx-design", marker = "python_full_version >= '3.13'", specifier = ">=0.7" },
-    { name = "sphinx-llm", marker = "python_full_version >= '3.13'", specifier = ">=1" },
-    { name = "sphinxcontrib-bibtex", marker = "python_full_version >= '3.13'", specifier = ">=2.7" },
-    { name = "sphinxext-opengraph", marker = "python_full_version >= '3.13'", specifier = ">=0.13" },
+    { name = "furo", marker = "python_full_version >= '3.14'", specifier = ">=2025.12.19" },
+    { name = "myst-nb", marker = "python_full_version >= '3.14'", specifier = ">=1.4" },
+    { name = "openqasm-pygments", marker = "python_full_version >= '3.14'", specifier = ">=0.2" },
+    { name = "qiskit", extras = ["visualization"], marker = "python_full_version >= '3.14'", specifier = ">=2.5.2,<3" },
+    { name = "sphinx", marker = "python_full_version >= '3.14'", specifier = ">=9" },
+    { name = "sphinx-autoapi", marker = "python_full_version >= '3.14'", specifier = ">=3.6" },
+    { name = "sphinx-copybutton", marker = "python_full_version >= '3.14'", specifier = ">=0.5.2" },
+    { name = "sphinx-design", marker = "python_full_version >= '3.14'", specifier = ">=0.7" },
+    { name = "sphinx-llm", marker = "python_full_version >= '3.14'", specifier = ">=1" },
+    { name = "sphinxcontrib-bibtex", marker = "python_full_version >= '3.14'", specifier = ">=2.7" },
+    { name = "sphinxext-opengraph", marker = "python_full_version >= '3.14'", specifier = ">=0.13" },
 ]
 test = [
     { name = "pytest", specifier = ">=9.0.1" },
