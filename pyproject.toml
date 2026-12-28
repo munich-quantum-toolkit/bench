@@ -107,6 +107,9 @@ docs = [
 [tool.uv]
 required-version = ">=0.13.4"
 
+[tool.uv.dependency-groups]
+docs = { requires-python = ">=3.13" }
+
 [tool.uv.build-backend]
 module-name = "mqt.bench"
 source-exclude = [ "/src/mqt/bench/_version.py" ]
