@@ -1,0 +1,47 @@
+name: macOS CI (advisory)
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    types: [opened, reopened, synchronize, ready_for_review]
+  merge_group:
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
+permissions: {}
+
+jobs:
+  change-detection:
+    name: 🔍 macOS changes
+    uses: munich-quantum-toolkit/workflows/.github/workflows/reusable-change-detection.yml@13350d1839a72acdcc87c1b12a9239faf5899b5d # v3.1.2
+    with:
+      extend-default-filters: |
+        {
+          "cpp-tests": [
+            ".github/workflows/{CI,ci-macos,cpp-*,live-tests}.yml"
+          ],
+          "python-tests": [".github/workflows/ci-macos.yml"],
+          "cd": [
+            ".github/workflows/{ci,CI,ci-macos,CD}.yml",
+            "pyproject.toml",
+            "test/python/test_{init,main}.py"
+          ]
+        }
+    permissions:
+      pull-requests: read
+
+  python-tests-macos:
+    name: 🐍 Test 🍎 (advisory)
+    needs: change-detection
+    if: fromJSON(needs.change-detection.outputs.run-python-tests)
+    uses: munich-quantum-toolkit/workflows/.github/workflows/reusable-python-tests.yml@13350d1839a72acdcc87c1b12a9239faf5899b5d # v3.1.2
+    with:
+      runs-on: macos-26
+      use-sccache-gha: false
+      draft-sessions: '["tests-3.15"]'
+    permissions:
+      contents: read
