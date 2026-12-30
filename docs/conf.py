@@ -89,20 +89,21 @@ nb_execution_raise_on_error = True
 nb_mime_priority_overrides = [
     ("llms-markdown", "text/markdown", 0),
     ("llms-markdown", "image/svg+xml", 1),
-    ("llms-markdown", "text/plain", 2),
+    ("llms-markdown", "image/png", 2),
+    ("llms-markdown", "text/plain", 3),
 ]
 
 # Reuse executed notebooks instead of running file-writing examples concurrently.
 llms_txt_build_parallel = False
+# sphinx-llm preserves the * and / signature separators as inline code.
+llms_txt_suppress_unknown_node_warnings = ["abbreviation"]
 markdown_anchor_signatures = True
 
 
 def _render_markdown_nodes(app: Sphinx, doctree: nodes.document, docname: str) -> None:
-    """Keep signature separators, bibliography links and figures in the Markdown pages for llms.txt."""
+    """Preserve bibliography and image links in the Markdown pages for llms.txt."""
     if app.builder.name != "llms-markdown":
         return
-    for abbreviation in doctree.findall(nodes.abbreviation):
-        abbreviation.replace_self(nodes.literal("", abbreviation.astext()))
     for citation in doctree.findall(nodes.citation):
         citation.replace_self(nodes.footnote("", *citation.children))
     # The Markdown pages share the HTML build's image directory.

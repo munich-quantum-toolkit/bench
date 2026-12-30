@@ -1499,7 +1499,7 @@ docs = [
     { name = "sphinx-autoapi", marker = "python_full_version >= '3.14'", specifier = ">=3.6" },
     { name = "sphinx-copybutton", marker = "python_full_version >= '3.14'", specifier = ">=0.5.2" },
     { name = "sphinx-design", marker = "python_full_version >= '3.14'", specifier = ">=0.7" },
-    { name = "sphinx-llm", marker = "python_full_version >= '3.14'", specifier = ">=1" },
+    { name = "sphinx-llm", marker = "python_full_version >= '3.14'", specifier = ">=1.2" },
     { name = "sphinxcontrib-bibtex", marker = "python_full_version >= '3.14'", specifier = ">=2.7" },
     { name = "sphinxext-opengraph", marker = "python_full_version >= '3.14'", specifier = ">=0.13" },
 ]
