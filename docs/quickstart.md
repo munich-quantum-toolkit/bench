@@ -14,56 +14,109 @@ mystnb:
 
 # Quickstart
 
-Generate a five-qubit Deutsch–Jozsa circuit at each of the four
-{doc}`abstraction_levels`. The figures use Qiskit’s visualization dependencies.
-Use `draw(output="text")` for a text diagram.
-
-```{code-cell} ipython3
-from mqt.bench import BenchmarkLevel, get_benchmark
-from mqt.bench.targets import get_device, get_target_for_gateset
-```
+Compare a five-qubit Deutsch–Jozsa circuit at four {doc}`abstraction_levels`.
+Run the examples in order after {doc}`installing MQT Bench <installation>`.
 
 ## Algorithmic Level
 
+The first example runs in a terminal with the standard installation.
+
 ```{code-cell} ipython3
-qc_algorithmic_level = get_benchmark(benchmark="dj", level=BenchmarkLevel.ALG, circuit_size=5)
-qc_algorithmic_level.draw(output="mpl")
+:tags: [hide-output]
+from mqt.bench import (
+    BenchmarkLevel,
+    get_benchmark,
+)
+
+qc = get_benchmark(
+    "dj", BenchmarkLevel.ALG, 5
+)
+print(qc.draw(output="text"))
 ```
+
+For the figures below, install Qiskit's visualization dependencies in the same
+environment and run the examples in a notebook.
+
+```sh
+python -m pip install "qiskit[visualization]"
+```
+
+With uv, use `uv pip install "qiskit[visualization]"`. You can also keep using
+`print(qc.draw(output="text"))` with each circuit. Select a figure to open it at
+full size.
+
+```{code-cell} ipython3
+---
+mystnb:
+  image:
+    alt: Four input qubits and one output qubit pass through a single oracle gate.
+    width: 100%
+---
+qc.draw(output="mpl")
+```
+
+The oracle appears as one gate. Only the four input qubits are measured.
 
 ## Target-independent Level
 
 ```{code-cell} ipython3
-qc_target_independent_level = get_benchmark(benchmark="dj", level=BenchmarkLevel.INDEP, circuit_size=5)
+---
+mystnb:
+  image:
+    alt: The optimized circuit still contains the oracle on five logical qubits.
+    width: 100%
+---
+qc_target_independent_level = get_benchmark(
+    "dj", BenchmarkLevel.INDEP, 5
+)
 qc_target_independent_level.draw(output="mpl")
 ```
+
+The compiler can combine gates without choosing a device or a native gate set.
 
 ## Target-dependent Native Gates Level
 
 ```{code-cell} ipython3
-qc_native_gates_level = get_benchmark(
-    benchmark="dj",
-    level=BenchmarkLevel.NATIVEGATES,
-    circuit_size=5,
+---
+mystnb:
+  image:
+    alt: Single-qubit gates and controlled Z gates replace the oracle on five wires.
+    width: 100%
+---
+from mqt.bench.targets import get_target_for_gateset
+
+native = get_benchmark(
+    "dj", BenchmarkLevel.NATIVEGATES, 5,
     target=get_target_for_gateset("ibm_heron", 5),
-    opt_level=2,
 )
-qc_native_gates_level.draw(output="mpl")
+native.draw(output="mpl")
 ```
+
+The circuit now uses only IBM Heron instructions. Gates can still connect any
+pair of logical qubits.
 
 (mapped-level)=
 
 ## Target-dependent Mapped Level
 
 ```{code-cell} ipython3
-qc_mapped_level = get_benchmark(
-    benchmark="dj",
-    level=BenchmarkLevel.MAPPED,
-    circuit_size=5,
-    target=get_device("ibm_heron_156"),
-    opt_level=2,
+---
+mystnb:
+  image:
+    alt: Two-qubit gates connect neighboring physical qubits on IBM Heron.
+    width: 100%
+---
+from mqt.bench.targets import get_device
+
+device = get_device("ibm_heron_156")
+mapped = get_benchmark(
+    "dj", BenchmarkLevel.MAPPED, 5, target=device
 )
-qc_mapped_level.draw(output="mpl")
+mapped.draw(output="mpl", idle_wires=False)
 ```
+
+The wire labels now show the physical qubits. Routing can introduce extra wires
+to satisfy the device's connectivity.
 
 ## Mirror Circuits
 
@@ -73,15 +126,18 @@ be invertible after removing its final measurements. Use
 `generate_mirror_circuit=True` to generate the mapped example as a mirror.
 
 ```{code-cell} ipython3
-qc_mirrored = get_benchmark(
-    benchmark="dj",
-    level=BenchmarkLevel.MAPPED,
-    circuit_size=5,
-    target=get_device("ibm_heron_156"),
-    opt_level=2,
+---
+mystnb:
+  image:
+    alt: The mapped circuit and its inverse precede the final measurements.
+    width: 100%
+---
+mirrored = get_benchmark(
+    "dj", BenchmarkLevel.MAPPED, 5,
+    target=device,
     generate_mirror_circuit=True,
 )
-qc_mirrored.draw(output="mpl")
+mirrored.draw(output="mpl", idle_wires=False)
 ```
 
 (self-defined-circuits)=
@@ -94,14 +150,23 @@ Pass a Qiskit `QuantumCircuit` to `get_benchmark` and omit `circuit_size`. This
 example compiles a Bell circuit to the native gate set of IBM Heron.
 
 ```{code-cell} ipython3
+---
+mystnb:
+  image:
+    alt: A Bell pair prepared with native single-qubit gates and a controlled Z.
+    width: 100%
+---
 from qiskit import QuantumCircuit
 
 qc = QuantumCircuit(2)
 qc.h(0)
 qc.cx(0, 1)
 
-qc_circuit = get_benchmark(benchmark=qc, level=BenchmarkLevel.NATIVEGATES, target=get_target_for_gateset("ibm_heron", 2))
-qc_circuit.draw(output="mpl")
+bell = get_benchmark(
+    qc, BenchmarkLevel.NATIVEGATES,
+    target=get_target_for_gateset("ibm_heron", 2),
+)
+bell.draw(output="mpl")
 ```
 
 (self-defined-targets)=
@@ -114,21 +179,25 @@ Pass your own Qiskit `Target` to select a different gate set. Here the native
 level uses the instructions from a five-qubit `GenericBackendV2` target.
 
 ```{code-cell} ipython3
+---
+mystnb:
+  image:
+    alt: The compiler uses CX gates for the oracle on the custom target.
+    width: 100%
+---
 from qiskit.providers.fake_provider import GenericBackendV2
 
 standard_gates = ["id", "x", "sx", "rz", "cx"]
-backend = GenericBackendV2(num_qubits=5, basis_gates=standard_gates, seed=10)
+backend = GenericBackendV2(
+    num_qubits=5, basis_gates=standard_gates, seed=10
+)
 target = backend.target
 target.description = "Custom CX target"
 
-qc_target = get_benchmark(
-    benchmark="dj",
-    level=BenchmarkLevel.NATIVEGATES,
-    circuit_size=5,
-    target=target,
-    opt_level=2,
+custom = get_benchmark(
+    "dj", BenchmarkLevel.NATIVEGATES, 5, target=target
 )
-qc_target.draw(output="mpl")
+custom.draw(output="mpl")
 ```
 
 ## Random and Symbolic Parameters
@@ -143,8 +212,14 @@ By default, MQT Bench samples one angle per parameter in Qiskit's parameter
 order, uniformly from 0 to 2π radians. Pass `seed` to reproduce the angles.
 
 ```{code-cell} ipython3
-qc_random = get_benchmark(benchmark="qaoa", level=BenchmarkLevel.ALG, circuit_size=2)
-qc_random.draw(output="mpl")
+---
+mystnb:
+  image:
+    alt: The two QAOA layers show numerical rotation angles on both qubits.
+    width: 100%
+---
+bound = get_benchmark("qaoa", BenchmarkLevel.ALG, 2)
+bound.draw(output="mpl")
 ```
 
 ### Symbolic Parameters
@@ -153,8 +228,16 @@ Set `random_parameters=False` to keep the parameters symbolic instead of
 sampling them.
 
 ```{code-cell} ipython3
-qc_symbolic = get_benchmark(benchmark="qaoa", level=BenchmarkLevel.ALG, circuit_size=2, random_parameters=False)
-qc_symbolic.draw(output="mpl")
+---
+mystnb:
+  image:
+    alt: The same QAOA layers show variables for the cost and mixer angles.
+    width: 100%
+---
+symbolic = get_benchmark(
+    "qaoa", BenchmarkLevel.ALG, 2, random_parameters=False
+)
+symbolic.draw(output="mpl")
 ```
 
 ## Output Formats

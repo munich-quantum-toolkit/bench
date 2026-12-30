@@ -1,0 +1,10 @@
+/* Keep black circuit wires visible without a bright white canvas in dark mode. */
+@media (prefers-color-scheme: dark) {
+  body:not([data-theme="light"]) #quickstart .cell_output img {
+    filter: invert(93%) hue-rotate(180deg);
+  }
+}
+
+body[data-theme="dark"] #quickstart .cell_output img {
+  filter: invert(93%) hue-rotate(180deg);
+}
