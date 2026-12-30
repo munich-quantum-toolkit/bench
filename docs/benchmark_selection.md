@@ -30,7 +30,7 @@ of qubits. Select a name to check the factory's size rules and options in the
 :::{only} html
 
 <link rel="stylesheet" href="_static/catalogue.css">
-<script type="module" src="_static/catalogue.js"></script>
+<script defer src="_static/catalogue.js"></script>
 <div id="catalogue-filter" hidden>
   <label for="catalogue-search">Filter by name, algorithm or category</label>
   <input id="catalogue-search" type="search" placeholder="Try arithmetic">
@@ -94,7 +94,7 @@ details = {
 }
 rows = ["| Name | Algorithm | Category | Min. size |", "| --- | --- | --- | ---: |"]
 for name, description in get_benchmark_catalog().items():
-    category, minimum = details.get(name, ("Other", "—"))
+    category, minimum = details[name]
     factory = f"mqt.bench.benchmarks.{name}.create_circuit"
     rows.append(
         f"| {{func}}`{name} <{factory}>` | {description or name} | {category} | {minimum} |"

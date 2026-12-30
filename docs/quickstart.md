@@ -174,6 +174,16 @@ text unless you pass `--save`. It always writes binary data to a file.
 | {ref}`QIR bitcode <qir-output>`         | `qir-bitcode` | `.bc`   | Binary |
 | {ref}`CUDA-Q Quake <quake-output>`      | `quake`       | `.mlir` | Text   |
 
+Run this setup once to try any of the export examples with a five-qubit
+Deutsch–Jozsa circuit.
+
+```{code-cell} ipython3
+from mqt.bench import BenchmarkLevel, get_benchmark
+from mqt.bench.output import OutputFormat, save_circuit, write_circuit
+
+qc = get_benchmark("dj", BenchmarkLevel.INDEP, 5)
+```
+
 Use {func}`~mqt.bench.output.save_circuit` to write a benchmark to a directory.
 It creates the directory if needed, returns `True` on success, and reports write
 errors on stderr and returns `False`. Files are replaced only after
@@ -206,14 +216,7 @@ and 3 both use the `.qasm` extension, so use different filenames when saving
 both formats.
 
 ```{code-cell} ipython3
-from mqt.bench.output import OutputFormat, save_circuit
-
-save_circuit(
-    qc_target_independent_level,
-    "dj_qasm2",
-    BenchmarkLevel.INDEP,
-    OutputFormat.QASM2,
-)
+save_circuit(qc, "dj_qasm2", BenchmarkLevel.INDEP, OutputFormat.QASM2)
 ```
 
 To read the file with Qiskit, enable its legacy instruction set. Some benchmarks
@@ -240,10 +243,9 @@ mystnb:
   text_lexer: 'qasm3'
 ---
 from io import StringIO
-from mqt.bench.output import write_circuit
 
 stream = StringIO()
-write_circuit(qc_target_independent_level, stream, BenchmarkLevel.INDEP)
+write_circuit(qc, stream, BenchmarkLevel.INDEP)
 for line in stream.getvalue().splitlines():
     if not line.startswith("//"):
         print(line)
@@ -267,12 +269,7 @@ from pprint import pprint
 from qiskit import qpy
 
 path = Path("dj.qpy")
-write_circuit(
-    qc_target_independent_level,
-    path,
-    BenchmarkLevel.INDEP,
-    OutputFormat.QPY,
-)
+write_circuit(qc, path, BenchmarkLevel.INDEP, OutputFormat.QPY)
 with path.open("rb") as file:
     [restored] = qpy.load(file)
 pprint(restored.metadata["mqt_bench_generation"])
