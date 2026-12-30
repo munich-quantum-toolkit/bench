@@ -41,9 +41,12 @@ environment and run the examples in a notebook.
 python -m pip install "qiskit[visualization]"
 ```
 
-With uv, use `uv pip install "qiskit[visualization]"`. You can also keep using
-`print(qc.draw(output="text"))` with each circuit. Select a figure to open it at
-full size.
+With uv, use `uv pip install "qiskit[visualization]"`. Select a figure to open
+it at full size.
+
+For a text diagram, change `output="mpl"` to `output="text"` in the circuit's
+`draw` call and print the result. Keep `idle_wires=False` in the mapped examples
+to hide unused qubits.
 
 ```{code-cell} ipython3
 ---
@@ -158,12 +161,12 @@ mystnb:
 ---
 from qiskit import QuantumCircuit
 
-qc = QuantumCircuit(2)
-qc.h(0)
-qc.cx(0, 1)
+bell_input = QuantumCircuit(2)
+bell_input.h(0)
+bell_input.cx(0, 1)
 
 bell = get_benchmark(
-    qc, BenchmarkLevel.NATIVEGATES,
+    bell_input, BenchmarkLevel.NATIVEGATES,
     target=get_target_for_gateset("ibm_heron", 2),
 )
 bell.draw(output="mpl")
