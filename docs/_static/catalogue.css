@@ -1,0 +1,63 @@
+#catalogue-filter:not([hidden]) {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+#catalogue-filter input {
+  flex: 1;
+  padding: 0.5rem;
+  background: var(--color-background-primary);
+  color: inherit;
+  border: 1px solid var(--color-foreground-muted);
+  border-radius: 0.25rem;
+}
+
+.tag_catalogue .cell_output {
+  padding-left: 0;
+}
+
+.tag_catalogue table {
+  width: 100%;
+}
+
+.tag_catalogue td:first-child {
+  min-width: 13.5rem;
+}
+
+@media (max-width: 42rem) {
+  .tag_catalogue thead {
+    position: absolute;
+    clip-path: inset(50%);
+  }
+
+  .tag_catalogue tbody tr:not([hidden]) {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    padding: 0.5rem;
+    border-bottom: 1px solid var(--color-background-border);
+  }
+
+  .tag_catalogue table td {
+    padding: 0;
+    border: 0;
+    min-width: 0;
+  }
+
+  .tag_catalogue td:first-child,
+  .tag_catalogue td:nth-child(2) {
+    grid-column: 1 / -1;
+  }
+
+  .tag_catalogue td:nth-child(3),
+  .tag_catalogue td:last-child {
+    color: var(--color-foreground-secondary);
+    font-size: 0.875rem;
+    white-space: nowrap;
+  }
+
+  .tag_catalogue td:last-child p::before {
+    content: "Min. size ";
+  }
+}
