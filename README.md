@@ -4,7 +4,7 @@
 [![CI](https://img.shields.io/github/actions/workflow/status/munich-quantum-toolkit/bench/ci.yml?branch=main&style=flat-square&logo=github&label=ci)](https://github.com/munich-quantum-toolkit/bench/actions/workflows/ci.yml)
 [![CD](https://img.shields.io/github/actions/workflow/status/munich-quantum-toolkit/bench/cd.yml?style=flat-square&logo=github&label=cd)](https://github.com/munich-quantum-toolkit/bench/actions/workflows/cd.yml)
 [![Documentation](https://img.shields.io/readthedocs/mqt-bench?logo=readthedocs&style=flat-square)](https://mqt.readthedocs.io/projects/bench)
-[![codecov](https://img.shields.io/codecov/c/github/munich-quantum-toolkit/bench?style=flat-square&logo=codecov)](https://codecov.io/gh/munich-quantum-toolkit/bench)
+[![Codecov](https://img.shields.io/codecov/c/github/munich-quantum-toolkit/bench?style=flat-square&logo=codecov)](https://codecov.io/gh/munich-quantum-toolkit/bench)
 
 <p align="center">
   <a href="https://mqt.readthedocs.io">
@@ -120,8 +120,8 @@ qc_algorithmic_level = get_benchmark(benchmark="ghz", level=BenchmarkLevel.ALG, 
 print(qc_algorithmic_level.draw())
 ```
 
-**Detailed documentation and examples are available at
-[ReadTheDocs](https://mqt.readthedocs.io/projects/bench).**
+**Detailed documentation and examples are available on
+[Read the Docs](https://mqt.readthedocs.io/projects/bench).**
 
 ## System Requirements
 
