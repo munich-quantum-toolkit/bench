@@ -113,10 +113,6 @@ def _render_markdown_nodes(app: Sphinx, doctree: nodes.document, docname: str) -
     for reference in doctree.findall(nodes.reference):
         if "refid" in reference:
             reference["internal"] = True
-    # The Markdown writer needs an explicit target for named tips.
-    for tip in doctree.findall(nodes.tip):
-        for anchor in tip["ids"]:
-            tip.insert(0, nodes.target("", "", refid=anchor))
     # The Markdown pages share the HTML build's image directory.
     for image in doctree.findall(nodes.image):
         if asset := app.env.images.get(image["uri"]):
