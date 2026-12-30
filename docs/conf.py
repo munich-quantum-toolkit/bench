@@ -99,15 +99,24 @@ llms_txt_description = f"MQT Bench {release} generates quantum circuits for benc
 llms_txt_build_parallel = False
 # sphinx-llm preserves the * and / signature separators as inline code.
 llms_txt_suppress_unknown_node_warnings = ["abbreviation"]
+markdown_anchor_sections = True
 markdown_anchor_signatures = True
 
 
 def _render_markdown_nodes(app: Sphinx, doctree: nodes.document, docname: str) -> None:
-    """Preserve bibliography and image links in the Markdown pages for llms.txt."""
+    """Preserve section, bibliography and image links in the Markdown pages for llms.txt."""
     if app.builder.name != "llms-markdown":
         return
     for citation in doctree.findall(nodes.citation):
         citation.replace_self(nodes.footnote("", *citation.children))
+    # MyST supplies a target ID for same-page links without marking them as internal.
+    for reference in doctree.findall(nodes.reference):
+        if "refid" in reference:
+            reference["internal"] = True
+    # The Markdown writer needs an explicit target for named tips.
+    for tip in doctree.findall(nodes.tip):
+        for anchor in tip["ids"]:
+            tip.insert(0, nodes.target("", "", refid=anchor))
     # The Markdown pages share the HTML build's image directory.
     for image in doctree.findall(nodes.image):
         if asset := app.env.images.get(image["uri"]):
