@@ -93,6 +93,8 @@ nb_mime_priority_overrides = [
     ("llms-markdown", "text/plain", 3),
 ]
 
+llms_txt_markdown_docinfo = True
+llms_txt_description = f"MQT Bench {release} generates quantum circuits for benchmarking quantum software tools."
 # Reuse executed notebooks instead of running file-writing examples concurrently.
 llms_txt_build_parallel = False
 # sphinx-llm preserves the * and / signature separators as inline code.
