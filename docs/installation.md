@@ -8,14 +8,16 @@ MQT Bench is a Python package available on
 operating systems with all
 [officially supported Python versions](https://devguide.python.org/versions/).
 
-(uv-recommendation)=
 :::::{tip}
+:name: uv-recommendation
 
-We recommend [uv][uv], a Python package and project manager from
-[Astral](https://astral.sh/), the creators of [Ruff][ruff]. You can use uv to
-install Python, manage virtual environments and install packages.
+We recommend using [{code}`uv`][uv]. It is a fast Python package and project
+manager by [Astral](https://astral.sh/) (creators of [{code}`ruff`][ruff]). It
+can replace {code}`pip` and {code}`virtualenv`, automatically manages virtual
+environments, installs packages, and can install Python itself. It is
+significantly faster than {code}`pip`.
 
-If you do not have uv, run the installer for your platform.
+If you do not have {code}`uv` installed, install it with:
 
 ::::{tab-set}
 
@@ -46,7 +48,7 @@ Install the package in an active Python virtual environment.
 ::::{tab-set}
 :sync-group: installer
 
-:::{tab-item} uv _(recommended)_
+:::{tab-item} {code}`uv` _(recommended)_
 :sync: uv
 
 ```console
@@ -82,7 +84,7 @@ installed when your project is installed.
 
 ::::{tab-set}
 
-:::{tab-item} uv _(recommended)_
+:::{tab-item} {code}`uv` _(recommended)_
 
 ```console
 uv add mqt.bench
@@ -173,14 +175,20 @@ guidelines and workflows, see {doc}`contributing`.
 
 4. Install the project and its development dependencies:
 
-   If you need to install uv, follow the
-   {ref}`instructions above <uv-recommendation>`.
+   We highly recommend using modern, fast tooling for the development workflow.
+   We recommend using [{code}`uv`][uv]. If you don't have {code}`uv`, follow the
+   installation instructions in the recommendation above (see
+   {ref}`tip above <uv-recommendation>`). See the [uv documentation][uv] for
+   more information.
 
    ::::{tab-set}
    :sync-group: installer
 
-   :::{tab-item} uv _(recommended)_
+   :::{tab-item} {code}`uv` _(recommended)_
    :sync: uv
+
+   Install the project (including development dependencies) with
+   [{code}`uv`][uv]:
 
    ```console
    uv sync
@@ -191,8 +199,9 @@ guidelines and workflows, see {doc}`contributing`.
    :::{tab-item} {code}`pip`
    :sync: pip
 
-   If you really don't want to use [uv][uv], you can install the project and the
-   development dependencies into a virtual environment using {code}`pip`.
+   If you really don't want to use [{code}`uv`][uv], you can install the project
+   and the development dependencies into a virtual environment using
+   {code}`pip`.
 
    ```console
    python -m venv .venv
@@ -207,7 +216,9 @@ guidelines and workflows, see {doc}`contributing`.
 
 5. Install pre-commit hooks to ensure code quality:
 
-   To run the linters and formatters manually, use [Nox][nox].
+   The project uses pre-commit hooks for running linters and formatting tools on
+   each commit. These checks can be run manually via [{code}`nox`][nox], by
+   running:
 
    ```console
    uvx nox -s lint
@@ -234,7 +245,7 @@ guidelines and workflows, see {doc}`contributing`.
 
    :::
 
-   :::{tab-item} uv
+   :::{tab-item} {code}`uv`
 
    ```console
    uv tool install prek
