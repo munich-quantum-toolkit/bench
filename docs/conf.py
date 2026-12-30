@@ -15,12 +15,15 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 import pybtex.plugin
+from docutils import nodes
 from pybtex.style.formatting.unsrt import Style as UnsrtStyle
 from pybtex.style.template import field, href
+from sphinx.util.osutil import relative_uri
 
 if TYPE_CHECKING:
     from pybtex.database import Entry
     from pybtex.richtext import HRef
+    from sphinx.application import Sphinx
 
 
 ROOT = Path(__file__).parent.parent.resolve()
@@ -83,9 +86,43 @@ myst_heading_anchors = 3
 
 nb_execution_mode = "cache"
 nb_execution_raise_on_error = True
+nb_mime_priority_overrides = [
+    ("llms-markdown", "text/markdown", 0),
+    ("llms-markdown", "image/svg+xml", 1),
+    ("llms-markdown", "image/png", 2),
+    ("llms-markdown", "text/plain", 3),
+]
 
+llms_txt_markdown_docinfo = True
+llms_txt_description = f"MQT Bench {release} generates quantum circuits for benchmarking quantum software tools."
 # Reuse executed notebooks instead of running file-writing examples concurrently.
 llms_txt_build_parallel = False
+# sphinx-llm preserves the * and / signature separators as inline code.
+llms_txt_suppress_unknown_node_warnings = ["abbreviation"]
+markdown_anchor_sections = True
+markdown_anchor_signatures = True
+
+
+def _render_markdown_nodes(app: Sphinx, doctree: nodes.document, docname: str) -> None:
+    """Preserve section, bibliography and image links in the Markdown pages for llms.txt."""
+    if app.builder.name != "llms-markdown":
+        return
+    for citation in doctree.findall(nodes.citation):
+        citation.replace_self(nodes.footnote("", *citation.children))
+    # MyST supplies a target ID for same-page links without marking them as internal.
+    for reference in doctree.findall(nodes.reference):
+        if "refid" in reference:
+            reference["internal"] = True
+    # The Markdown pages share the HTML build's image directory.
+    for image in doctree.findall(nodes.image):
+        if asset := app.env.images.get(image["uri"]):
+            image["uri"] = relative_uri(docname, f"_images/{asset[1]}")
+
+
+def setup(app: Sphinx) -> None:
+    """Adapt nodes the Markdown writer cannot render directly."""
+    app.connect("doctree-resolved", _render_markdown_nodes)
+
 
 autosectionlabel_prefix_document = True
 
