@@ -1,35 +1,85 @@
-# Welcome to MQT Bench's documentation
+(welcome-to-mqt-bench-s-documentation)=
+(welcome-to-mqt-benchs-documentation)=
 
-MQT Bench generates quantum circuits for benchmarking quantum software tools.
-Choose an algorithm and a size, then generate the circuit at one of four
-{doc}`abstraction levels <abstraction_levels>`. MQT Bench is part of the
-_{doc}`Munich Quantum Toolkit (MQT) <mqt:index>`_.
+# MQT Bench
 
-- **[Generate online](https://mqt-bench.app/)**: Create and download benchmark
-  circuits in your browser.
-- **{doc}`Use Python or the CLI <usage>`**: Generate circuits from code or the
-  command line.
-- **{doc}`Papers and citation <references>`**: The 2023 paper and the 2026 paper
-  on benchmark generation use cases.
+Generate quantum circuits to benchmark compilers and simulators. Compare the
+same algorithm at four levels, from the original circuit to its mapping on a
+device.
 
-Start with {doc}`installation` and {doc}`quickstart` to generate your first
-circuit. The {doc}`benchmark catalogue <benchmark_selection>` lists the
-algorithms and their parameters. Browse the
-{doc}`API reference <api/mqt/bench/index>` for the Python interfaces. Circuits
-are also available as a
+:::{container} bench-start
+
+- [Generate online](https://mqt-bench.app/)
+- {doc}`Python quickstart <quickstart>`
+- {doc}`Benchmark catalogue <benchmark_selection>`
+
+:::
+
+## A three-qubit GHZ circuit
+
+{doc}`Install MQT Bench <installation>` to generate a circuit in Python or
+export OpenQASM 3 from the command line.
+
+:::::{container} bench-example
+
+::::{tab-set}
+
+:::{tab-item} Python
+
+```python
+import mqt.bench as mb
+
+level = mb.BenchmarkLevel.ALG
+qc = mb.get_benchmark("ghz", level, 3)
+print(qc.draw(output="text"))
+```
+
+:::
+
+:::{tab-item} Command line
+
+```sh
+mqt-bench --algorithm ghz \
+  --num-qubits 3 --level alg \
+  --output-format qasm3
+```
+
+:::
+
+::::
+
+```{image} /_static/ghz.svg
+:alt: A Hadamard on qubit 2, then CX gates from 2 to 1 and from 1 to 0, followed by measurements of all three qubits.
+```
+
+:::::
+
+An ideal measurement returns `000` or `111` with equal probability.
+
+## Plan a benchmark
+
+:::{container} bench-paths
+
+{doc}`Abstraction levels <abstraction_levels>`
+: Compare the original circuit with its optimized and mapped forms.
+
+[Devices and gate sets](parameter.md#device-support)
+: Choose a hardware model for offline compilation.
+
+[Output formats](quickstart.md#output-formats)
+: Save circuits for use in other tools.
+
+:::
+
+See the {doc}`Python API <api/mqt/bench/index>` and
+[CLI options](usage.md#cli-options) for details. For research use, see
+{doc}`papers and citations <references>` and the
 [PennyLane dataset](https://pennylane.ai/datasets/single-dataset/mqt-bench).
-
-The [source code](https://github.com/munich-quantum-toolkit/bench) is on GitHub
-and the [Python package](https://pypi.org/project/mqt.bench/) is on PyPI. See
-{doc}`references` for publications, {doc}`contributing` to contribute, or
-{doc}`support` to get help.
-
----
 
 ```{toctree}
 :hidden: true
 
-self
+Overview <self>
 ```
 
 ```{toctree}
@@ -40,11 +90,11 @@ self
 
 installation
 quickstart
-usage
+Benchmark catalogue <benchmark_selection>
+Usage guide <usage>
 abstraction_levels
-parameter
+Parameters and targets <parameter>
 error_correction
-benchmark_selection
 references
 CHANGELOG
 UPGRADING
@@ -73,10 +123,10 @@ api/mqt/bench/index
 
 ## Contributors and Supporters
 
-MQT Bench is developed by the
+MQT Bench is part of the {doc}`Munich Quantum Toolkit (MQT) <mqt:index>`. The
 [Chair for Design Automation](https://www.cda.cit.tum.de/) at the
-[Technical University of Munich](https://www.tum.de/) and [MQSC](https://mq.sc).
-Among others, it is part of the
+[Technical University of Munich](https://www.tum.de/) and [MQSC](https://mq.sc)
+develop MQT Bench. It is part of the
 [Munich Quantum Software Stack (MQSS)](https://www.munich-quantum-valley.de/research/research-areas/mqss)
 ecosystem, which is being developed as part of the
 [Munich Quantum Valley (MQV)](https://www.munich-quantum-valley.de) initiative.
@@ -94,7 +144,7 @@ Thank you to all the contributors who have helped make MQT Bench a reality!
 
 <p align="center">
 <a href="https://github.com/munich-quantum-toolkit/bench/graphs/contributors">
-  <img src="https://contrib.rocks/image?repo=munich-quantum-toolkit/bench" />
+  <img src="https://contrib.rocks/image?repo=munich-quantum-toolkit/bench" alt="MQT Bench contributors" />
 </a>
 </p>
 
@@ -106,8 +156,8 @@ To support this endeavor, please consider:
 
 - Starring and sharing our repositories:
   <https://github.com/munich-quantum-toolkit>
-- Contributing code, documentation, tests, or examples via issues and pull
-  requests
+- {doc}`Contributing <contributing>` code, documentation, tests, or examples via
+  issues and pull requests
 - Citing the MQT in your publications (see {doc}`References <references>`)
 - Using the MQT in research and teaching, and sharing feedback and use cases
 - Sponsoring us on GitHub:

@@ -1,0 +1,44 @@
+<!--
+ Copyright (c) 2023 - 2026 Chair for Design Automation, TUM
+ Copyright (c) 2025 - 2026 Munich Quantum Software Company GmbH
+ All rights reserved.
+
+ SPDX-License-Identifier: MIT
+
+ Licensed under the MIT License
+-->
+
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 295 142">
+  <title>Three-qubit GHZ circuit</title>
+  <style>
+    svg { --gate: #0065a3; --paper: white; color: #142e44; }
+    @media (prefers-color-scheme: dark) {
+      svg { --gate: #76c6ff; --paper: #131416; color: #daecff; }
+    }
+  </style>
+  <g fill="currentColor" font-family="serif" font-style="italic" font-size="17">
+    <text y="31">q₀</text>
+    <text y="76">q₁</text>
+    <text y="121">q₂</text>
+  </g>
+  <path d="M27 26H285 M27 71H285 M27 116H285" stroke="currentColor" stroke-opacity=".65" stroke-width="1.25"/>
+  <g fill="var(--gate)">
+    <rect x="45" y="101" width="30" height="30" rx="3"/>
+    <circle cx="116" cy="116" r="5"/>
+    <circle cx="172" cy="71" r="5"/>
+  </g>
+  <text fill="var(--paper)" x="60" y="122" font-family="sans-serif" text-anchor="middle" font-size="17" font-weight="600">H</text>
+  <g stroke="var(--gate)" stroke-width="2.3" fill="var(--paper)">
+    <path d="M116 71v45 M172 26v45"/>
+    <circle cx="116" cy="71" r="13"/>
+    <circle cx="172" cy="26" r="13"/>
+    <path d="M103 71h26 M116 58v26 M159 26h26 M172 13v26"/>
+  </g>
+  <path d="M209 5v132" stroke="currentColor" stroke-opacity=".6" stroke-dasharray="3 4"/>
+  <g id="meter" fill="none" stroke="currentColor" stroke-width="1.55">
+    <rect x="231" y="12" rx="3" width="32" height="28" fill="var(--paper)"/>
+    <path d="M237 31a10 10 0 0 1 20 0 M247 31l6-14"/>
+  </g>
+  <use href="#meter" y="45"/>
+  <use href="#meter" y="90"/>
+</svg>
