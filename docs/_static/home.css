@@ -48,6 +48,15 @@ article:has(.bench-start) h2 {
   justify-self: center;
 }
 
+/* Let the embedded SVG follow the reader's theme override. */
+body[data-theme="dark"] .bench-example img {
+  color-scheme: dark;
+}
+
+body[data-theme="light"] .bench-example img {
+  color-scheme: light;
+}
+
 .bench-example .sd-tab-set {
   margin: 0;
   border-radius: 0.4rem;

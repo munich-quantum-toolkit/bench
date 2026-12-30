@@ -63,7 +63,7 @@ An ideal measurement returns `000` or `111` with equal probability.
 {doc}`Abstraction levels <abstraction_levels>`
 : Compare the original circuit with its optimized and mapped forms.
 
-[Devices and gate sets](parameter.md#device-support)
+[Devices](parameter.md#device-support) and [gate sets](parameter.md#native-gate-set-support)
 : Choose a hardware model for offline compilation.
 
 [Output formats](quickstart.md#output-formats)
