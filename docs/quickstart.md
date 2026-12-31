@@ -157,7 +157,32 @@ qc_symbolic = get_benchmark(benchmark="qaoa", level=BenchmarkLevel.ALG, circuit_
 qc_symbolic.draw(output="mpl")
 ```
 
+(output-formats)=
+
 ## Output Formats
+
+Choose the format with `OutputFormat` in Python or `--output-format` on the
+{ref}`command line <usage-via-the-command-line-interface-cli>`. The CLI prints
+text unless you pass `--save`. It always writes binary data to a file.
+
+| Format                                  | CLI value     | File    | Data   |
+| --------------------------------------- | ------------- | ------- | ------ |
+| {ref}`OpenQASM 3 <openqasm3>` (default) | `qasm3`       | `.qasm` | Text   |
+| {ref}`OpenQASM 2 <openqasm2>`           | `qasm2`       | `.qasm` | Text   |
+| {ref}`Qiskit QPY <qpy>`                 | `qpy`         | `.qpy`  | Binary |
+| {ref}`QIR (LLVM IR) <qir-output>`       | `qir`         | `.ll`   | Text   |
+| {ref}`QIR bitcode <qir-output>`         | `qir-bitcode` | `.bc`   | Binary |
+| {ref}`CUDA-Q Quake <quake-output>`      | `quake`       | `.mlir` | Text   |
+
+Run this setup once to try any of the export examples with a five-qubit
+Deutsch–Jozsa circuit.
+
+```{code-cell} ipython3
+from mqt.bench import BenchmarkLevel, get_benchmark
+from mqt.bench.output import OutputFormat, save_circuit, write_circuit
+
+qc = get_benchmark("dj", BenchmarkLevel.INDEP, 5)
+```
 
 Use {func}`~mqt.bench.output.save_circuit` to write a benchmark to a directory.
 It creates the directory if needed, returns `True` on success, and reports write
@@ -165,11 +190,11 @@ errors on stderr and returns `False`. Files are replaced only after
 serialization succeeds.
 
 {func}`~mqt.bench.output.write_circuit` also accepts an explicit file path or a
-stream. Use a text stream for OpenQASM and a binary stream for QPY. Supply the
-circuit's generation level and, for native or mapped circuits, its target. For
-mapped circuits, the MQT Bench header lists the directed links in the target's
-coupling map. It uses `all-to-all` when every pair of qubits is connected in
-both directions.
+stream. Match the stream type to the data in the table. Supply the circuit's
+generation level and, for native or mapped circuits, its target. For mapped
+circuits, the MQT Bench header lists the directed links in the target's coupling
+map. It uses `all-to-all` when every pair of qubits is connected in both
+directions.
 
 Circuits returned by `get_benchmark` record the benchmark name, size, level,
 compilation settings, and explicitly supplied JSON-serializable factory options
@@ -182,16 +207,16 @@ custom gate or state-preparation circuit, keep that object separately.
 With MQT Core, `qc.metadata["mqt_bench_compiler"]` also records the compiler
 version and options. Its compilation seed is independent of the benchmark seed.
 
-### OpenQASM2
+(openqasm2)=
+
+### OpenQASM 2
 
 OpenQASM exports include the generation record in a comment header. OpenQASM 2
 and 3 both use the `.qasm` extension, so use different filenames when saving
 both formats.
 
 ```{code-cell} ipython3
-from mqt.bench.output import OutputFormat, save_circuit
-
-save_circuit(qc_target_independent_level, "dj_qasm2", BenchmarkLevel.INDEP, OutputFormat.QASM2)
+save_circuit(qc, "dj_qasm2", BenchmarkLevel.INDEP, OutputFormat.QASM2)
 ```
 
 To read the file with Qiskit, enable its legacy instruction set. Some benchmarks
@@ -200,13 +225,17 @@ use gates such as `rzz` that the default OpenQASM 2 reader does not recognize.
 ```{code-cell} ipython3
 from qiskit import qasm2
 
-restored = qasm2.load("dj_qasm2.qasm", custom_instructions=qasm2.LEGACY_CUSTOM_INSTRUCTIONS)
+restored = qasm2.load(
+    "dj_qasm2.qasm", custom_instructions=qasm2.LEGACY_CUSTOM_INSTRUCTIONS
+)
 ```
 
-### OpenQASM3
+(openqasm3)=
 
-OpenQASM 3 is the default output format. The same circuit can also be written to
-a stream:
+### OpenQASM 3
+
+Write the same circuit to a text stream. This example skips the header comments
+when printing the program.
 
 ```{code-cell} ipython3
 ---
@@ -214,12 +243,15 @@ mystnb:
   text_lexer: 'qasm3'
 ---
 from io import StringIO
-from mqt.bench.output import write_circuit
 
 stream = StringIO()
-write_circuit(qc_target_independent_level, stream, BenchmarkLevel.INDEP)
-print(stream.getvalue())
+write_circuit(qc, stream, BenchmarkLevel.INDEP)
+for line in stream.getvalue().splitlines():
+    if not line.startswith("//"):
+        print(line)
 ```
+
+(qpy)=
 
 ### QPY
 
@@ -232,12 +264,13 @@ unchanged.
 
 ```{code-cell} ipython3
 from pathlib import Path
+from pprint import pprint
 
 from qiskit import qpy
 
 path = Path("dj.qpy")
-write_circuit(qc_target_independent_level, path, BenchmarkLevel.INDEP, OutputFormat.QPY)
+write_circuit(qc, path, BenchmarkLevel.INDEP, OutputFormat.QPY)
 with path.open("rb") as file:
     [restored] = qpy.load(file)
-print(restored.metadata["mqt_bench_generation"])
+pprint(restored.metadata["mqt_bench_generation"])
 ```

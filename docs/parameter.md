@@ -6,7 +6,9 @@ mystnb:
   number_source_lines: true
 ---
 
-# Parameter Space
+(parameter-space)=
+
+# Parameters and targets
 
 Use {func}`~mqt.bench.get_benchmark` to generate a named benchmark or compile
 your own Qiskit circuit.
@@ -76,7 +78,8 @@ binding.
 
 ```bash
 mqt-bench --compiler mqt --algorithm ghz --num-qubits 3 \
-  --level mapped --target iqm_crystal_5 --compiler-seed 17 --mapping-trials 8 --save
+  --level mapped --target iqm_crystal_5 \
+  --compiler-seed 17 --mapping-trials 8 --save
 ```
 
 For `compiler="mqt"`, use targets with a continuous synthesis basis, such as
@@ -87,6 +90,8 @@ MQT Core output filenames contain `_mqt_`. Circuit metadata and QASM/QPY exports
 record the compiler version and requested options.
 
 [target compilation guide]: https://github.com/munich-quantum-toolkit/core/blob/v4.2.0/docs/mlir/target_compilation.md
+
+(qir-output)=
 
 ## QIR output
 
@@ -114,6 +119,8 @@ runtime that supports the emitted QIS calls, QIR version, and profile.
 LLVM text includes the MQT Bench header and QIR exporter version. Bitcode
 carries the QIR metadata from MQT Core.
 
+(quake-output)=
+
 ## Quake output
 
 Use `--output-format quake` or `OutputFormat.QUAKE` to export a CUDA-Q Quake
@@ -122,8 +129,10 @@ readers can parse them without loading CUDA-Q. Add `--save` to write a `.mlir`
 file.
 
 ```sh
-mqt-bench --algorithm ghz --num-qubits 3 --level nativegates --target ibm_heron --output-format quake
-mqt-bench --algorithm ghz --num-qubits 3 --level mapped --target iqm_crystal_5 --output-format quake --save
+mqt-bench --algorithm ghz --num-qubits 3 --level nativegates \
+  --target ibm_heron --output-format quake
+mqt-bench --algorithm ghz --num-qubits 3 --level mapped \
+  --target iqm_crystal_5 --output-format quake --save
 ```
 
 The exporter preserves qubit indices and names each measurement `cN`, where `N`
@@ -146,11 +155,12 @@ Use `get_gateset(name)` to list the basis gates.
 width. Each gate applies to all qubits or qubit pairs of the required size.
 
 ```{code-cell} ipython3
-:tags: [hide-input]
+:tags: [remove-input]
+from textwrap import fill
 from mqt.bench.targets import get_gateset, get_available_gateset_names
 
 for name in get_available_gateset_names():
-    print(f"{name}: {', '.join(get_gateset(name))}")
+    print(fill(f"{name}: {', '.join(get_gateset(name))}", width=80, subsequent_indent="    "))
 ```
 
 Gate angles use radians. Rigetti's `rxpi`, `rxpidg`, `rxpi2`, and `rxpi2dg` fix
@@ -172,7 +182,11 @@ from qiskit import transpile
 device = get_device("iqm_crystal_20")
 circuit, layout = generate_routing_benchmark(device, depth=10, seed=42)
 mapped = transpile(
-    circuit, target=device, initial_layout=layout, routing_method="none", optimization_level=0
+    circuit,
+    target=device,
+    initial_layout=layout,
+    routing_method="none",
+    optimization_level=0,
 )
 print(mapped.depth())
 ```
