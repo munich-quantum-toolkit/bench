@@ -412,9 +412,12 @@ def test_native_output_can_be_controlled_and_recompiled(gateset: str, level: Ben
     target = get_target_for_gateset(gateset, 2)
     target.description = "custom target"
     result = get_benchmark(circuit, level, target=target, random_parameters=False)
+    if gateset == "rigetti":
+        target.operation_from_name("rxpi2").params = [0.1]
     for value in [-0.37, 0.29]:
         bound = result.assign_parameters({theta: value})
         expected = Operator(bound).data
+        np.testing.assert_allclose(expected, Operator(circuit.assign_parameters({theta: value})).data, atol=1e-12)
         recompiled = transpile(bound, basis_gates=["rz", "sx", "x", "cx"])
         np.testing.assert_allclose(Operator.from_circuit(recompiled).data, expected, atol=1e-12)
         np.testing.assert_allclose(
@@ -431,6 +434,8 @@ def test_native_output_can_be_controlled_and_recompiled(gateset: str, level: Ben
         ("rxpi2", RYGate(pi / 2)),
         ("gpi2", HGate()),
         ("gpi2", GPI2Gate(0.37)),
+        ("gpi", Gate("gpi", 1, [])),
+        ("gpi2", Gate("gpi2", 1, [Parameter("phi")])),
     ],
 )
 def test_native_gate_names_do_not_override_capabilities(name: str, operation: Gate) -> None:
@@ -442,6 +447,20 @@ def test_native_gate_names_do_not_override_capabilities(name: str, operation: Ga
     prepared, lowering = prepare_target(target, native_num_qubits=2)
     assert prepared.operation_from_name(name) == operation
     assert lowering is None
+
+
+def test_native_gpi_requires_exact_definition() -> None:
+    """Keep the MQT Core gate's angle and global phase when recognizing GPI aliases."""
+    for angle, phase in [(pi, pi / 2), (pi + 1e-12, pi / 2), (pi, pi / 2 + 1e-12)]:
+        phi = Parameter("phi")
+        gate = Gate("gpi", 1, [phi])
+        gate.definition = QuantumCircuit(1, global_phase=phase)
+        gate.definition.r(angle, phi, 0)
+        target = Target(num_qubits=1)
+        target.add_instruction(gate)
+        prepared, _ = prepare_target(target)
+        expected = "x" if (angle, phase) == (pi, pi / 2) else "gpi"
+        assert set(prepared.operation_names) == {expected}
 
 
 def test_native_target_legacy_angle_bounds() -> None:

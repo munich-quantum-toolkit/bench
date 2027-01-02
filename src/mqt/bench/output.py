@@ -23,6 +23,7 @@ from typing import TYPE_CHECKING, Literal, assert_never
 
 from qiskit.qasm2 import dump as dump2
 from qiskit.qasm3 import dump as dump3
+from qiskit.qasm3 import dumps as dumps3
 from qiskit.qpy import dump as dump_qpy
 from qiskit.qpy import load as load_qpy
 from qiskit.version import __version__ as __qiskit_version__
@@ -64,6 +65,17 @@ class OutputFormat(StrEnum):
 
 class MQTBenchExporterError(Exception):
     """Custom exception for errors arising during MQT Bench exporting operations."""
+
+
+def _symbolic_qasm3(qc: QuantumCircuit) -> str:
+    """Reject unsupported functions in gate arguments before writing any output."""
+    # Qiskit prints functions such as atan and abs verbatim. Match calls inside
+    # expressions so a gate with the same name still works.
+    source = dumps3(qc)
+    if match := re.search(r"[(,+*/-]\s*(abs|acos|asin|atan|conj|sign)\(", source):
+        msg = f"Unsupported OpenQASM 3 function '{match[1]}'. Bind the parameters or use QPY."
+        raise ValueError(msg)
+    return source
 
 
 def _write_qpy(qc: QuantumCircuit, destination: BinaryIO, header: str) -> None:
@@ -285,8 +297,11 @@ def write_circuit(
         assert_never(fmt)  # pragma: no cover - all OutputFormat members are handled above
 
     try:
-        destination.write(header)
-        dump(qc, destination)
+        if fmt is OutputFormat.QASM3 and qc.num_parameters:
+            destination.writelines((header, _symbolic_qasm3(qc)))
+        else:
+            destination.write(header)
+            dump(qc, destination)
     except Exception as exc:
         msg = f"Failed to write QASM stream. (Original error: {exc})"
         raise MQTBenchExporterError(msg) from exc

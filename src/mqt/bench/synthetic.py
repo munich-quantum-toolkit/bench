@@ -15,9 +15,13 @@ from math import pi
 from random import Random
 from typing import TYPE_CHECKING, NamedTuple
 
-from qiskit.circuit import Gate, QuantumCircuit
+from qiskit.circuit import Gate, ParameterExpression, QuantumCircuit
+
+from .targets.devices._qdmi import as_qiskit_target
+from .targets.gatesets._gates import GateAlias
 
 if TYPE_CHECKING:
+    from mqt.core.qdmi import Device
     from qiskit.circuit import Instruction
     from qiskit.transpiler import Target
 
@@ -36,26 +40,24 @@ def _placements(target: Target) -> dict[tuple[int, ...], list[Instruction]]:
         gate = target.operation_from_name(name)
         if not isinstance(gate, Gate) or gate.num_qubits not in (1, 2) or name == "id":
             continue
-        if gate.is_parameterized():
+        # Qiskit's is_parameterized() can miss free angles in controlled gates.
+        if any(isinstance(param, ParameterExpression) and param.parameters for param in gate.params):
             template = QuantumCircuit(gate.num_qubits)
             template.append(gate, range(gate.num_qubits))
             template.assign_parameters([pi / 4] * template.num_parameters, inplace=True)
             gate = template.data[0].operation
             if not target.instruction_supported(operation_name=name, parameters=gate.params):
                 continue
-        if gate.name != name:
-            # Qiskit restores a standard gate's canonical name even if a target uses an alias.
-            alias = Gate(name, gate.num_qubits, gate.params)
-            alias.definition = QuantumCircuit(gate.num_qubits)
-            alias.definition.append(gate, range(gate.num_qubits))
-            gate = alias
+        # MQT Core generates distinct target keys for fixed angles of the same native gate.
+        if gate.name != name and name not in getattr(target, "variant_keys", ()):
+            gate = GateAlias(name, gate)
         locations = target[name]
         for sites in permutations(range(target.num_qubits), gate.num_qubits) if None in locations else locations:
             placements.setdefault(sites, []).append(gate)
     return placements
 
 
-def generate_routing_benchmark(target: Target, depth: int, *, seed: int | None = 10) -> RoutingBenchmark:
+def generate_routing_benchmark(target: Target | Device, depth: int, *, seed: int | None = 10) -> RoutingBenchmark:
     """Hide a native schedule behind a random permutation of the wires.
 
     Every layer touches a common wire. Its dependency chain proves a lower
@@ -63,7 +65,7 @@ def generate_routing_benchmark(target: Target, depth: int, *, seed: int | None =
     The returned initial layout realizes that depth without swaps.
 
     Args:
-        target: Target with a known width and at least one two-qubit gate.
+        target: Qiskit target or open QDMI device with a known width and at least one two-qubit gate.
             Free gate parameters use pi/4 when the target allows it.
         depth: Positive number of parallel layers.
         seed: Seed for gate, placement and wire choices.
@@ -74,6 +76,7 @@ def generate_routing_benchmark(target: Target, depth: int, *, seed: int | None =
     if depth < 1:
         msg = "Depth must be positive."
         raise ValueError(msg)
+    target = as_qiskit_target(target)
     if target.num_qubits is None:
         msg = "The target must specify its width."
         raise ValueError(msg)

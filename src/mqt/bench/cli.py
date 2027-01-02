@@ -210,7 +210,10 @@ def main() -> None:
     except RuntimeError as exc:
         if args.compiler != "mqt":
             raise
-        parser.error(str(exc).partition("\n")[0])
+        message = str(exc).partition("\n")[0]
+        if level is BenchmarkLevel.NATIVEGATES and args.target == "clifford+t":
+            message += "\nUse --compiler qiskit to approximate rotations in Clifford+T."
+        parser.error(message)
 
     else:
         fmt = OutputFormat(args.output_format)

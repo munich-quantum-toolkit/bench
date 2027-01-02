@@ -124,6 +124,22 @@ def setup(app: Sphinx) -> None:
     app.connect("doctree-resolved", _render_markdown_nodes)
 
 
+
+def _prepare_markdown(app: Sphinx, doctree: nodes.document, _docname: str) -> None:
+    """Keep signature separators and bibliography entries in the Markdown output."""
+    if app.builder.name != "llms-markdown":
+        return
+    for node in doctree.findall(nodes.abbreviation):
+        node.replace_self(node.children)
+    for citation in doctree.findall(nodes.citation):
+        citation.replace_self(nodes.footnote(citation.rawsource, *citation.children, **citation.attributes))
+
+
+def setup(app: Sphinx) -> None:
+    """Adapt nodes the Markdown builder cannot render directly."""
+    app.connect("doctree-resolved", _prepare_markdown)
+
+
 autosectionlabel_prefix_document = True
 
 exclude_patterns = [

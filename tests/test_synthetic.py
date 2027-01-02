@@ -13,13 +13,23 @@ from __future__ import annotations
 from math import pi
 
 import pytest
+from mqt.core import mlir as core
+from mqt.core.qdmi import ProgramFormat
+from mqt.core.qdmi.builtin_driver import open_device
 from qiskit import transpile
 from qiskit.circuit import Parameter
-from qiskit.circuit.library import CXGate, RZZGate
+from qiskit.circuit.library import CRXGate, RZZGate
 from qiskit.transpiler import Target
 
 from mqt.bench.synthetic import generate_routing_benchmark
-from mqt.bench.targets import get_available_device_names, get_device, get_target_for_gateset
+from mqt.bench.targets import get_available_device_names, get_device, get_target_for_gateset, get_target_for_qdmi
+
+
+def test_qdmi_routing() -> None:
+    """An open device and its snapshot give the same seeded circuit and layout."""
+    device = open_device("mqt.sc.iqm.garnet")
+    target = get_target_for_qdmi(device)
+    assert generate_routing_benchmark(device, 7, seed=42) == generate_routing_benchmark(target, 7, seed=42)
 
 
 @pytest.mark.parametrize("name", get_available_device_names())
@@ -59,15 +69,36 @@ def test_fixed_gate_parameters() -> None:
     assert circuit.data[1].operation.params == [0.1]
 
 
+def test_fixed_angle_export() -> None:
+    """Keep both RX angles serializable on the original MQT Core hardware target."""
+    op = core.CompilerTarget.OperationCapability
+    hardware = core.CompilerTarget(
+        2,
+        connectivity=core.CompilerTarget.Connectivity.all_to_all(),
+        native_operations=core.CompilerTarget.NativeOperations([
+            op("rx", 1, 1, fixed_parameters=[pi]),
+            op("rx", 1, 1, fixed_parameters=[pi / 2]),
+            op("rz", 1, 1),
+            op("cz", 2, 0),
+            op("measure", 1, 0),
+        ]),
+    )
+    circuit, _ = generate_routing_benchmark(hardware.to_qiskit(), depth=2, seed=4)
+    target = core.TargetEnvironment(hardware, core.PayloadSpecification.from_program_format(ProgramFormat.QPY))
+    assert core.serialize_program(circuit, target=target).payload
+    assert {inst.operation.params[0] for inst in circuit if inst.name == "rx"} == {pi, pi / 2}
+
+
 def test_directed_layout() -> None:
-    """Qiskit can use the layout on a directed target without routing."""
+    """Bind controlled rotations and preserve the layout on a directed target."""
     target = Target(num_qubits=4)
-    target.add_instruction(CXGate(), {(3, 0): None, (1, 2): None})
+    target.add_instruction(CRXGate(Parameter("theta")), {(3, 0): None, (1, 2): None})
     target.add_instruction(RZZGate(Parameter("a")), angle_bounds=[(0, pi / 8)])
     circuit, layout = generate_routing_benchmark(target, 3, seed=5)
+    assert all(inst.operation.params == [pi / 4] for inst in circuit)
     assert (circuit, layout) == generate_routing_benchmark(target, 3, seed=5)
     mapped = transpile(circuit, target=target, initial_layout=layout, routing_method="none", optimization_level=0)
-    assert mapped.count_ops() == {"cx": 6}
+    assert mapped.count_ops() == {"crx": 6}
     assert mapped.depth() == 3
 
 
