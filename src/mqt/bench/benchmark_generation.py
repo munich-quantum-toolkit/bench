@@ -14,15 +14,16 @@ import json
 import warnings
 from copy import deepcopy
 from enum import Enum, auto
-from importlib.metadata import version
 from typing import TYPE_CHECKING, Literal, Unpack, assert_never
 
 import numpy as np
 from qiskit import generate_preset_pass_manager
 from qiskit.circuit import CircuitError, ClassicalRegister, Gate, QuantumCircuit, SessionEquivalenceLibrary
 from qiskit.compiler import transpile
+from qiskit.converters import dag_to_circuit
 from qiskit.transpiler import Layout, StagedPassManager, Target
-from qiskit.transpiler.passes import OptimizeCliffordT
+from qiskit.transpiler.passes import OptimizeCliffordT, RemoveFinalMeasurements
+from qiskit.version import __version__ as __qiskit_version__
 
 from .benchmarks import create_circuit
 from .error_correction import get_available_encoding_names, get_transpiler
@@ -148,8 +149,19 @@ def _create_mirror_circuit(target_qc: QuantumCircuit, *, pass_manager: PassManag
     Raises:
         ValueError: If the circuit cannot be inverted after removing final measurements.
     """
+    layout = deepcopy(target_qc.layout)
+    dag = RemoveFinalMeasurements().run(target_qc.to_dag(copy_operations=False))
+    idle = set(dag.idle_wires(ignore=["barrier"]))
+    active_qubits = [i for i, qubit in enumerate(dag.qubits) if qubit not in idle]
+    readout = None
+    if active_qubits:
+        name = "meas"
+        while name in dag.cregs or name in dag.qregs:
+            name += "_"
+        readout = ClassicalRegister(len(active_qubits), name)
+        dag.add_creg(readout)
+    target_qc = dag_to_circuit(dag, copy_operations=False)
     try:
-        target_qc.remove_final_measurements(inplace=True)
         qc_inv = target_qc.inverse()
     except CircuitError as exc:
         msg = (
@@ -160,30 +172,19 @@ def _create_mirror_circuit(target_qc: QuantumCircuit, *, pass_manager: PassManag
         raise ValueError(msg) from exc
 
     # Keep optimization from cancelling both halves of the mirror.
-    dag = target_qc.to_dag()
-    idle_qubits = set(dag.idle_wires())
-    active_qubits = [index for index, qubit in enumerate(target_qc.qubits) if qubit not in idle_qubits]
     if active_qubits:
         target_qc.barrier(active_qubits)
 
     if pass_manager is not None:
         qc_inv = pass_manager.run(qc_inv)
     target_qc.compose(qc_inv, inplace=True)
-    if active_qubits:
+    if readout is not None:
         target_qc.barrier(active_qubits)
-        name = "meas"
-        existing_names = {register.name for register in target_qc.cregs}
-        while name in existing_names:
-            name += "_"
-        new_creg = ClassicalRegister(len(active_qubits), name)
-        target_qc.add_register(new_creg)
-        target_qc.measure(active_qubits, new_creg)
+        target_qc.measure(active_qubits, readout)
 
     target_qc.name = f"{target_qc.name}_mirror"
 
-    if target_qc.layout is not None:
-        # Qiskit circuit copies can share the layout. Detach it before resetting routing.
-        layout = deepcopy(target_qc.layout)
+    if layout is not None:
         layout.final_layout = Layout.generate_trivial_layout(*target_qc.qregs)
         target_qc._layout = layout  # ruff:ignore[private-member-access]
 
@@ -216,7 +217,7 @@ def _validate_compiler(compiler: str, opt_level: int, compiler_options: Compilat
 def _update_qiskit_provenance(circuit: QuantumCircuit) -> None:
     """Replace an earlier compiler record when Qiskit recompiles the circuit."""
     if "mqt_bench_compiler" in circuit.metadata:
-        circuit.metadata = circuit.metadata | {"mqt_bench_compiler": {"name": "qiskit", "version": version("qiskit")}}
+        circuit.metadata = circuit.metadata | {"mqt_bench_compiler": {"name": "qiskit", "version": __qiskit_version__}}
 
 
 def _get_qiskit_pass_manager(
@@ -233,30 +234,6 @@ def _get_qiskit_pass_manager(
     pm.post_scheduling = lowering
     configure_fractional_angles(pm, target)
     return pm
-
-
-def _get_mqt_benchmark(
-    circuit: QuantumCircuit,
-    generation: dict,
-    target: Target | None = None,
-    *,
-    mapped: bool = False,
-    compiler_options: CompilationOptions | None = None,
-    generate_mirror_circuit: bool = False,
-) -> QuantumCircuit:
-    """Compile the circuit and its optional mirror without Qiskit transpilation."""
-    from ._mqt_compiler import compile_circuit  # ruff:ignore[import-outside-top-level]
-
-    compiled = compile_circuit(circuit, target, mapped=mapped, options=compiler_options)
-    if generate_mirror_circuit:
-        compiled = _create_mirror_circuit(compiled)
-        if target is not None:
-            compiled = compile_circuit(compiled, target, mapped=mapped, options=compiler_options)
-    level = (
-        BenchmarkLevel.MAPPED if mapped else BenchmarkLevel.NATIVEGATES if target is not None else BenchmarkLevel.INDEP
-    )
-    _record_generation(compiled, level, generation, target=target, mirror=generate_mirror_circuit)
-    return compiled
 
 
 def get_benchmark_alg(
@@ -332,8 +309,10 @@ def get_benchmark_indep(
 
     circuit, generation = _get_circuit(benchmark, circuit_size, random_parameters, **kwargs)
     if compiler == "mqt":
-        return _get_mqt_benchmark(
-            circuit, generation, compiler_options=compiler_options, generate_mirror_circuit=generate_mirror_circuit
+        from ._mqt_compiler import compile_circuit  # ruff:ignore[import-outside-top-level]
+
+        return compile_circuit(
+            circuit, BenchmarkLevel.INDEP, generation, options=compiler_options, mirror=generate_mirror_circuit
         )
     qc_processed = transpile(circuit, optimization_level=opt_level, seed_transpiler=10, routing_method="none")
     _update_qiskit_provenance(qc_processed)
@@ -377,12 +356,15 @@ def get_benchmark_native_gates(
     circuit, generation = _get_circuit(benchmark, circuit_size, random_parameters, **kwargs)
 
     if compiler == "mqt":
-        return _get_mqt_benchmark(
+        from ._mqt_compiler import compile_circuit  # ruff:ignore[import-outside-top-level]
+
+        return compile_circuit(
             circuit,
+            BenchmarkLevel.NATIVEGATES,
             generation,
             target,
-            compiler_options=compiler_options,
-            generate_mirror_circuit=generate_mirror_circuit,
+            options=compiler_options,
+            mirror=generate_mirror_circuit,
         )
     if {"h", "t"} <= target.operation_names <= get_target_for_gateset("clifford+t", circuit.num_qubits).operation_names:
         from qiskit.transpiler import PassManager, TransformationPass  # ruff:ignore[import-outside-top-level]
@@ -474,13 +456,10 @@ def get_benchmark_mapped(
 
     circuit, generation = _get_circuit(benchmark, circuit_size, random_parameters, **kwargs)
     if compiler == "mqt":
-        return _get_mqt_benchmark(
-            circuit,
-            generation,
-            target,
-            mapped=True,
-            compiler_options=compiler_options,
-            generate_mirror_circuit=generate_mirror_circuit,
+        from ._mqt_compiler import compile_circuit  # ruff:ignore[import-outside-top-level]
+
+        return compile_circuit(
+            circuit, BenchmarkLevel.MAPPED, generation, target, options=compiler_options, mirror=generate_mirror_circuit
         )
 
     pm = _get_qiskit_pass_manager(target, opt_level)
