@@ -10,6 +10,8 @@
 
 from __future__ import annotations
 
+import os
+import sys
 from importlib import metadata
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -27,6 +29,7 @@ if TYPE_CHECKING:
 
 
 ROOT = Path(__file__).parent.parent.resolve()
+sys.path.insert(0, str(ROOT / "docs" / "_ext"))
 
 try:
     version = metadata.version("mqt.bench")
@@ -50,6 +53,7 @@ templates_path = ["_templates"]
 
 extensions = [
     "autoapi.extension",
+    "api_links",
     "myst_nb",
     "sphinx_copybutton",
     "sphinx_design",
@@ -192,12 +196,23 @@ nitpick_ignore = [
 # -- Options for HTML output -------------------------------------------------
 
 html_theme = "furo"
+# GitHub Actions builds the site before uploading it to Read the Docs.
+# The stable alias shares the newest release's versioned pages and images.
+match os.getenv("GITHUB_REF", "").split("/"):
+    case ["refs", "pull", number, "merge"]:
+        ogp_site_url = f"https://mqt--{number}.org.readthedocs.build/projects/bench/{number}/"
+    case ["refs", "tags", tag]:
+        ogp_site_url = f"https://mqt.readthedocs.io/projects/bench/{tag}/"
+    case _:
+        ogp_site_url = "https://mqt.readthedocs.io/projects/bench/latest/"
+
 html_static_path = ["_static"]
 html_css_files = [
     "custom.css",
     "https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/fontawesome.min.css",
     "https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/solid.min.css",
     "https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/brands.min.css",
+    "circuits.css",
 ]
 html_theme_options = {
     "light_logo": "mqt_dark.png",
