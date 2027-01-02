@@ -18,6 +18,7 @@ from qiskit.transpiler import InstructionProperties, Target
 
 from ..gatesets._compilation import RZZ_INTERVAL
 from ..gatesets._gates import target_instruction
+from ._snapshot import add_reverse_cz
 
 if TYPE_CHECKING:
     from mqt.core.qdmi import Device
@@ -106,9 +107,7 @@ def get_target_for_qdmi(device: Device, *, provider: Literal["iqm", "braket"] | 
         raise ValueError(msg)
     if iqm and "cz" in names and None not in target["cz"]:
         properties = dict(target["cz"])
-        for pair, calibration in target["cz"].items():
-            if pair[::-1] not in properties:
-                properties[pair[::-1]] = copy(calibration)
+        add_reverse_cz(properties)
         if len(properties) != len(target["cz"]):
             return _with_placements(target, "cz", properties)
     if virtual_rz:
