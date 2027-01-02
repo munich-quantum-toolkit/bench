@@ -1,0 +1,129 @@
+article:has(.bench-start) h1 {
+  font-size: clamp(2.4rem, 4vw, 3rem);
+  letter-spacing: -0.035em;
+}
+
+article:has(.bench-start) h1 + p {
+  font-size: 1.1rem;
+}
+
+article:has(.bench-start) h2 {
+  font-size: clamp(1.4rem, 3vw, 1.6rem);
+}
+
+.bench-start ul {
+  display: flex;
+  gap: 1.5rem;
+  align-items: center;
+  padding: 0;
+  list-style: none;
+  font-weight: 600;
+}
+
+.bench-start li:first-child a {
+  display: inline-block;
+  padding: 0.6em 1em;
+  border-radius: 0.3rem;
+  background: #0065a3;
+  color: white;
+  text-decoration: none;
+}
+
+.bench-start li:first-child a:hover {
+  background: #004c7c;
+}
+
+.bench-example {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) 1fr;
+  align-items: center;
+  gap: 1.5rem;
+  border-block: 1px solid var(--color-background-border);
+  padding-block: 1rem;
+}
+
+.bench-example img {
+  width: 100%;
+  max-width: 20rem;
+  justify-self: center;
+}
+
+/* Let the embedded SVG follow the reader's theme override. */
+body[data-theme="dark"] .bench-example img {
+  color-scheme: dark;
+}
+
+body[data-theme="light"] .bench-example img {
+  color-scheme: light;
+}
+
+.bench-example .sd-tab-set {
+  margin: 0;
+  border-radius: 0.4rem;
+  background: color-mix(
+    in srgb,
+    var(--color-brand-primary) 6%,
+    var(--color-background-primary)
+  );
+}
+
+.bench-example .sd-tab-label {
+  font-size: 0.9rem;
+  color: var(--color-foreground-primary);
+}
+
+.bench-example .sd-tab-content .highlight {
+  margin: 0;
+  background: transparent;
+}
+
+.bench-paths dl {
+  display: grid;
+  grid-template-columns: 12rem 1fr;
+}
+
+.bench-paths :is(dt, dd) {
+  padding-block: 0.65rem;
+  margin: 0;
+  border-bottom: 1px solid var(--color-background-border);
+}
+
+@media (max-width: 45rem) {
+  .bench-start ul {
+    display: grid;
+    grid-template-columns: 1fr 1.2fr;
+    gap: 0.5rem;
+    text-align: center;
+    font-size: 0.9rem;
+  }
+
+  .bench-start li:first-child {
+    grid-column: 1 / -1;
+  }
+
+  .bench-start li:first-child a {
+    display: block;
+  }
+
+  .bench-example {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1rem;
+  }
+
+  .bench-example pre {
+    font-size: min(3.35vw, 0.8125rem);
+  }
+
+  .bench-example img {
+    max-width: 16rem;
+  }
+
+  .bench-paths dl {
+    display: block;
+  }
+
+  .bench-paths dt {
+    padding-bottom: 0;
+    border: 0;
+  }
+}
